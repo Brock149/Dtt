@@ -1,0 +1,545 @@
+import React, { useEffect, useRef, useState, useCallback } from 'react';
+import {
+  StyleSheet,
+  Text,
+  View,
+  Pressable,
+  Animated,
+  ActivityIndicator,
+  ScrollView,
+  Modal,
+  useWindowDimensions,
+} from 'react-native';
+import { useRouter } from 'expo-router';
+import { COLORS, SPACING, FONT_SIZE, BORDER_RADIUS } from '../constants/theme';
+import { useAuthStore } from '../stores/authStore';
+import { useProfileStore } from '../stores/profileStore';
+import { useGameStore, LockedAdminConfig } from '../stores/gameStore';
+import { supabase } from '../utils/supabase';
+import { CardDefinition } from '../constants/cards';
+
+interface Preset {
+  id: string;
+  name: string;
+  config: LockedAdminConfig;
+  created_by_role: 'parent' | 'clinic';
+  is_active: boolean;
+  created_at: string;
+}
+
+export default function HomeScreen() {
+  const router = useRouter();
+  const { height: screenH, width: screenW } = useWindowDimensions();
+  const { user, signOut } = useAuthStore();
+  const { profiles, activeProfile, loadProfiles, setActiveProfile } = useProfileStore();
+  const compact = screenH < 500;
+
+  const logoAnim = useRef(new Animated.Value(0)).current;
+  const btnAnim  = useRef(new Animated.Value(0)).current;
+
+  const [launching, setLaunching]               = useState(false);
+  const [presets, setPresets]                   = useState<Preset[]>([]);
+  const [showPresetPicker, setShowPresetPicker] = useState(false);
+
+  const patientProfiles = profiles.filter((p) => p.role === 'patient');
+  const activePreset    = presets.find((p) => p.is_active) ?? presets[0] ?? null;
+
+  useEffect(() => {
+    if (user?.id) loadProfiles();
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (!activeProfile && patientProfiles.length > 0) {
+      setActiveProfile(patientProfiles[0]);
+    }
+  }, [patientProfiles.length]);
+
+  useEffect(() => {
+    Animated.stagger(250, [
+      Animated.spring(logoAnim, { toValue: 1, useNativeDriver: true, friction: 4 }),
+      Animated.spring(btnAnim,  { toValue: 1, useNativeDriver: true }),
+    ]).start();
+  }, []);
+
+  useEffect(() => {
+    if (activeProfile?.id) {
+      loadPresets(activeProfile.id);
+    } else {
+      setPresets([]);
+    }
+  }, [activeProfile?.id]);
+
+  const loadPresets = async (profileId: string) => {
+    try {
+      const { data } = await supabase.rpc('get_presets', { p_profile_id: profileId });
+      setPresets(Array.isArray(data) ? (data as Preset[]) : []);
+    } catch {
+      setPresets([]);
+    }
+  };
+
+  const handlePresetSwitch = async (preset: Preset) => {
+    if (!activeProfile) return;
+    setShowPresetPicker(false);
+    // Optimistic update
+    setPresets((prev) => prev.map((p) => ({ ...p, is_active: p.id === preset.id })));
+    try {
+      await supabase.rpc('set_active_preset_id', {
+        p_profile_id: activeProfile.id,
+        p_preset_id:  preset.id,
+      });
+    } catch {
+      // Revert on failure
+      setPresets((prev) => prev.map((p) => ({ ...p, is_active: p.id === activePreset?.id })));
+    }
+  };
+
+  const handlePlay = useCallback(async () => {
+    if (!activeProfile || presets.length === 0) return;
+    setLaunching(true);
+    try {
+      const { data: config } = await supabase.rpc('get_active_preset_config', {
+        p_profile_id: activeProfile.id,
+      });
+      if (!config) return;
+
+      let customCards: CardDefinition[] = [];
+      if ((config as LockedAdminConfig).dataset_id) {
+        const { data: cardsData } = await supabase.rpc('get_dataset_cards', {
+          p_dataset_id: (config as LockedAdminConfig).dataset_id,
+        });
+        if (Array.isArray(cardsData)) {
+          customCards = (
+            cardsData as { id: string; label: string; emoji: string | null; image_path: string | null }[]
+          ).map((r) => ({
+            id: r.id,
+            label: r.label ?? '',
+            emoji: r.emoji ?? '📷',
+            imageUri: r.image_path
+              ? supabase.storage.from('card-images').getPublicUrl(r.image_path).data.publicUrl
+              : undefined,
+          }));
+        }
+      }
+
+      useGameStore.getState().applyLockedConfig(config as LockedAdminConfig, customCards);
+      useGameStore.getState().setProfileId(activeProfile.id);
+      useGameStore.getState().startGame();
+      router.push('/game');
+    } catch {
+      // non-fatal
+    } finally {
+      setLaunching(false);
+    }
+  }, [activeProfile, presets]);
+
+  const activePatient  = activeProfile?.role === 'patient' ? activeProfile : null;
+  const hasAnyPreset   = presets.length > 0;
+  const hasMultiple    = presets.length > 1;
+  const presetEmoji    = activePreset?.created_by_role === 'clinic' ? '🏥' : '🏠';
+
+  return (
+    <ScrollView
+      contentContainerStyle={[styles.scrollContent, { minHeight: screenH, minWidth: screenW }]}
+      showsVerticalScrollIndicator={false}
+    >
+      {/* ── LEFT: branding ──────────────────────────────────── */}
+      <Animated.View
+        style={[
+          styles.left,
+          {
+            opacity: logoAnim,
+            transform: [{ scale: logoAnim.interpolate({ inputRange: [0, 1], outputRange: [0.7, 1] }) }],
+          },
+        ]}
+      >
+        <Text style={[styles.logoEmoji, compact && { fontSize: 48 }]}>🃏</Text>
+        <Text style={[styles.title, compact && { fontSize: FONT_SIZE.xl }]}>DTT Match</Text>
+        <Text style={styles.subtitle}>Discrete Trial Training</Text>
+        <Pressable style={styles.signOutBtn} onPress={signOut}>
+          <Text style={styles.signOutText}>Sign Out</Text>
+        </Pressable>
+      </Animated.View>
+
+      {/* ── RIGHT: player select + play ─────────────────────── */}
+      <Animated.View
+        style={[
+          styles.right,
+          compact && { gap: SPACING.sm },
+          {
+            opacity: btnAnim,
+            transform: [{
+              translateX: btnAnim.interpolate({ inputRange: [0, 1], outputRange: [30, 0] }),
+            }],
+          },
+        ]}
+      >
+        {patientProfiles.length === 0 ? (
+          <View style={styles.emptyState}>
+            <Text style={styles.emptyEmoji}>👶</Text>
+            <Text style={[styles.emptyTitle, compact && { fontSize: FONT_SIZE.md }]}>No Players Yet</Text>
+            <Text style={styles.emptyDesc}>
+              Open the <Text style={{ fontWeight: '900', color: COLORS.blue }}>DTT Admin</Text> app
+              to create child profiles and configure their presets.
+            </Text>
+          </View>
+        ) : (
+          <>
+            <Text style={[styles.sectionLabel, compact && { fontSize: FONT_SIZE.xs - 1 }]}>
+              Who's playing today?
+            </Text>
+
+            {/* Player chips */}
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={styles.profileScroll}
+              contentContainerStyle={styles.profileRow}
+            >
+              {patientProfiles.map((p) => {
+                const active = activePatient?.id === p.id;
+                return (
+                  <Pressable
+                    key={p.id}
+                    style={[styles.profileChip, active && styles.profileChipActive]}
+                    onPress={() => setActiveProfile(p)}
+                  >
+                    <Text style={styles.profileEmoji}>👤</Text>
+                    <Text style={[styles.profileName, active && styles.profileNameActive]}>
+                      {p.name}
+                    </Text>
+                    {active && <Text style={styles.activeDot}>●</Text>}
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+
+            {/* Play button */}
+            <Pressable
+              style={({ pressed }) => [
+                styles.playBtn,
+                compact && { paddingVertical: SPACING.sm, paddingHorizontal: SPACING.xl },
+                (!activePatient || launching || !hasAnyPreset) && styles.playBtnDisabled,
+                pressed && styles.pressed,
+              ]}
+              onPress={handlePlay}
+              disabled={!activePatient || launching || !hasAnyPreset}
+            >
+              {launching ? (
+                <ActivityIndicator color={COLORS.textInverse} />
+              ) : (
+                <>
+                  <Text style={[styles.playEmoji, compact && { fontSize: 22 }]}>🚀</Text>
+                  <Text style={[styles.playText, compact && { fontSize: FONT_SIZE.md }]}>
+                    {activePatient ? `Play as ${activePatient.name}` : 'Select a Player'}
+                  </Text>
+                </>
+              )}
+            </Pressable>
+
+            {activePatient && !hasAnyPreset && (
+              <Text style={styles.noPresetHint}>
+                No preset configured — set one up in the{' '}
+                <Text style={{ fontWeight: '900' }}>DTT Admin</Text> app
+              </Text>
+            )}
+          </>
+        )}
+      </Animated.View>
+
+      {/* Preset pill — absolutely pinned to the true screen top-right corner */}
+      {activePatient && hasAnyPreset && (
+        <Pressable
+          style={styles.presetPill}
+          onPress={() => hasMultiple && setShowPresetPicker(true)}
+          hitSlop={8}
+        >
+          <Text style={styles.presetEmoji}>{presetEmoji}</Text>
+          <Text style={styles.presetPillText} numberOfLines={1}>
+            {activePreset?.name ?? 'No Preset'}
+          </Text>
+          {hasMultiple && <Text style={styles.presetChevron}>▾</Text>}
+        </Pressable>
+      )}
+
+      {/* Preset switcher modal */}
+      <Modal
+        visible={showPresetPicker}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowPresetPicker(false)}
+      >
+        <Pressable style={styles.modalBackdrop} onPress={() => setShowPresetPicker(false)}>
+          <View style={styles.presetModal}>
+            <Text style={styles.presetModalTitle}>Choose Preset</Text>
+            {presets.map((p) => (
+              <Pressable
+                key={p.id}
+                style={[styles.presetModalOption, p.is_active && styles.presetModalOptionActive]}
+                onPress={() => handlePresetSwitch(p)}
+              >
+                <Text style={styles.presetModalEmoji}>
+                  {p.created_by_role === 'clinic' ? '🏥' : '🏠'}
+                </Text>
+                <View style={styles.presetModalTextGroup}>
+                  <Text style={[styles.presetModalLabel, p.is_active && styles.presetModalLabelActive]}>
+                    {p.name}
+                  </Text>
+                  <Text style={styles.presetModalSub}>
+                    {p.created_by_role === 'clinic' ? 'Clinic' : 'Parent'}
+                  </Text>
+                </View>
+                {p.is_active && <Text style={styles.presetModalCheck}>✓</Text>}
+              </Pressable>
+            ))}
+          </View>
+        </Pressable>
+      </Modal>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  scrollContent: {
+    flexGrow: 1,
+    flexDirection: 'row',
+    backgroundColor: COLORS.background,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.sm,
+  },
+  left: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: SPACING.xs,
+  },
+  logoEmoji: {
+    fontSize: 80,
+    marginBottom: SPACING.xs,
+  },
+  title: {
+    fontSize: FONT_SIZE.xxl,
+    fontWeight: '900',
+    color: COLORS.blue,
+    letterSpacing: 1,
+  },
+  subtitle: {
+    fontSize: FONT_SIZE.sm,
+    color: COLORS.orange,
+    fontWeight: '700',
+    marginTop: SPACING.xs,
+  },
+  signOutBtn: {
+    marginTop: SPACING.lg,
+    paddingVertical: SPACING.xs,
+    paddingHorizontal: SPACING.md,
+    borderRadius: BORDER_RADIUS.round,
+    borderWidth: 2,
+    borderColor: COLORS.cardBorder,
+  },
+  signOutText: {
+    fontSize: FONT_SIZE.xs,
+    fontWeight: '700',
+    color: COLORS.textLight,
+  },
+  right: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: SPACING.md,
+  },
+  // ── Preset pill — floats in the top-right corner ──────────
+  presetPill: {
+    position: 'absolute',
+    top: SPACING.sm,
+    right: SPACING.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: COLORS.surface,
+    borderRadius: BORDER_RADIUS.round,
+    borderWidth: 1.5,
+    borderColor: COLORS.cardBorder,
+    paddingVertical: 5,
+    paddingHorizontal: SPACING.sm,
+    maxWidth: 180,
+    zIndex: 10,
+  },
+  presetEmoji: {
+    fontSize: 13,
+  },
+  presetPillText: {
+    fontSize: FONT_SIZE.xs,
+    fontWeight: '700',
+    color: COLORS.textLight,
+    flexShrink: 1,
+  },
+  presetChevron: {
+    fontSize: 10,
+    color: COLORS.textLight,
+  },
+  // ── Player chips ──────────────────────────────────────────
+  sectionLabel: {
+    fontSize: FONT_SIZE.sm,
+    fontWeight: '800',
+    color: COLORS.textLight,
+    textTransform: 'uppercase',
+    letterSpacing: 1,
+  },
+  profileScroll: {
+    height: 52,
+    flexGrow: 0,
+    alignSelf: 'stretch',
+  },
+  profileRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexGrow: 1,
+    gap: SPACING.sm,
+    paddingHorizontal: SPACING.xs,
+  },
+  profileChip: {
+    height: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.xs,
+    paddingHorizontal: SPACING.md,
+    backgroundColor: COLORS.surface,
+    borderRadius: BORDER_RADIUS.round,
+    borderWidth: 2,
+    borderColor: COLORS.cardBorder,
+  },
+  profileChipActive: {
+    borderColor: COLORS.orange,
+    backgroundColor: COLORS.orangeLight,
+  },
+  profileEmoji: { fontSize: 18 },
+  profileName: {
+    fontSize: FONT_SIZE.sm,
+    fontWeight: '700',
+    color: COLORS.text,
+  },
+  profileNameActive: { color: COLORS.orange },
+  activeDot: { fontSize: 8, color: COLORS.orange },
+  // ── Play button ───────────────────────────────────────────
+  playBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: SPACING.md,
+    paddingHorizontal: SPACING.xxl + SPACING.md,
+    borderRadius: BORDER_RADIUS.xl,
+    backgroundColor: COLORS.orange,
+    shadowColor: COLORS.orange,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.35,
+    shadowRadius: 8,
+    elevation: 6,
+  },
+  playBtnDisabled: {
+    backgroundColor: COLORS.cardBorder,
+    shadowOpacity: 0,
+    elevation: 0,
+  },
+  pressed: {
+    opacity: 0.85,
+    transform: [{ scale: 0.96 }],
+  },
+  playEmoji: { fontSize: 28, marginRight: SPACING.sm },
+  playText: {
+    fontSize: FONT_SIZE.lg,
+    fontWeight: '900',
+    color: COLORS.textInverse,
+  },
+  noPresetHint: {
+    fontSize: FONT_SIZE.xs,
+    color: COLORS.textLight,
+    textAlign: 'center',
+    fontStyle: 'italic',
+  },
+  // ── Empty state ───────────────────────────────────────────
+  emptyState: {
+    alignItems: 'center',
+    gap: SPACING.sm,
+    paddingHorizontal: SPACING.lg,
+  },
+  emptyEmoji: { fontSize: 56 },
+  emptyTitle: {
+    fontSize: FONT_SIZE.lg,
+    fontWeight: '900',
+    color: COLORS.text,
+  },
+  emptyDesc: {
+    fontSize: FONT_SIZE.sm,
+    color: COLORS.textLight,
+    textAlign: 'center',
+    lineHeight: FONT_SIZE.sm * 1.5,
+  },
+  // ── Preset modal ──────────────────────────────────────────
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  presetModal: {
+    backgroundColor: COLORS.surface,
+    borderRadius: BORDER_RADIUS.xl,
+    padding: SPACING.lg,
+    width: 280,
+    gap: SPACING.sm,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.25,
+    shadowRadius: 16,
+    elevation: 16,
+  },
+  presetModalTitle: {
+    fontSize: FONT_SIZE.md,
+    fontWeight: '900',
+    color: COLORS.text,
+    marginBottom: SPACING.xs,
+    textAlign: 'center',
+  },
+  presetModalOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.sm,
+    padding: SPACING.md,
+    borderRadius: BORDER_RADIUS.lg,
+    borderWidth: 2,
+    borderColor: COLORS.cardBorder,
+    backgroundColor: COLORS.background,
+  },
+  presetModalOptionActive: {
+    borderColor: COLORS.orange,
+    backgroundColor: COLORS.orangeLight,
+  },
+  presetModalEmoji: {
+    fontSize: 24,
+  },
+  presetModalTextGroup: {
+    flex: 1,
+  },
+  presetModalLabel: {
+    fontSize: FONT_SIZE.sm,
+    fontWeight: '800',
+    color: COLORS.text,
+  },
+  presetModalLabelActive: {
+    color: COLORS.orange,
+  },
+  presetModalSub: {
+    fontSize: FONT_SIZE.xs,
+    color: COLORS.textLight,
+    marginTop: 1,
+  },
+  presetModalCheck: {
+    fontSize: FONT_SIZE.md,
+    fontWeight: '900',
+    color: COLORS.orange,
+  },
+});

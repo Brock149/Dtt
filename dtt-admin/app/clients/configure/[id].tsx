@@ -1,0 +1,694 @@
+import { useCallback, useEffect, useState } from 'react';
+import {
+  View,
+  Text,
+  ScrollView,
+  TouchableOpacity,
+  TextInput,
+  Switch,
+  StyleSheet,
+  ActivityIndicator,
+  Alert,
+} from 'react-native';
+import { useLocalSearchParams, useNavigation } from 'expo-router';
+import {
+  useAdminStore,
+  DEFAULT_CLIENT_SETTINGS,
+  ClientSettings,
+  Preset,
+} from '../../../stores/adminStore';
+import { useAuthStore } from '../../../stores/authStore';
+import { colors, spacing, radius, typography, shadow } from '../../../constants/theme';
+
+const PAIR_OPTIONS       = [2, 3, 4, 5, 6, 8, 10] as const;
+const CARDS_LEFT_OPTIONS = [1, 2, 3] as const;
+const INFINITE_GOALS     = [5, 10, 15, 20, 25, 30] as const;
+
+type Mode = 'list' | 'create' | 'edit';
+
+// ─── Settings form (shared between create and edit) ───────────────────────────
+
+function SettingsForm({
+  settings,
+  datasets,
+  onChange,
+}: {
+  settings: ClientSettings;
+  datasets: ReturnType<typeof useAdminStore>['datasets'];
+  onChange: <K extends keyof ClientSettings>(key: K, value: ClientSettings[K]) => void;
+}) {
+  const selectedCardCount = settings.dataset_id
+    ? (datasets.find((d) => d.id === settings.dataset_id)?.card_count ?? 10)
+    : 10;
+
+  const handleSelectDataset = (id: string | null) => {
+    onChange('dataset_id', id);
+    if (id) {
+      const ds = datasets.find((d) => d.id === id);
+      const max = ds?.card_count ?? 10;
+      if (settings.num_pairs > max) onChange('num_pairs', max as ClientSettings['num_pairs']);
+    }
+  };
+
+  return (
+    <>
+      {/* Game Mode */}
+      <View style={fs.section}>
+        <Text style={fs.label}>Game Mode</Text>
+        <View style={fs.segmented}>
+          {(['standard', 'infinite'] as const).map((m) => (
+            <TouchableOpacity
+              key={m}
+              style={[fs.segment, settings.game_mode === m && fs.segmentOn]}
+              onPress={() => onChange('game_mode', m)}
+              activeOpacity={0.7}
+            >
+              <Text style={[fs.segmentText, settings.game_mode === m && fs.segmentTextOn]}>
+                {m === 'standard' ? 'Standard' : 'Infinite Loop'}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      </View>
+
+      {/* Array size */}
+      <View style={fs.section}>
+        <Text style={fs.label}>Array Size (Pairs)</Text>
+        {settings.dataset_id && (
+          <Text style={fs.hint}>Limited to {selectedCardCount} cards in selected dataset.</Text>
+        )}
+        <View style={fs.chips}>
+          {PAIR_OPTIONS.map((n) => {
+            const disabled = n > selectedCardCount;
+            return (
+              <TouchableOpacity
+                key={n}
+                style={[fs.chip, settings.num_pairs === n && !disabled && fs.chipOn, disabled && fs.chipOff]}
+                onPress={() => !disabled && onChange('num_pairs', n)}
+                activeOpacity={disabled ? 1 : 0.7}
+                disabled={disabled}
+              >
+                <Text style={[fs.chipText, settings.num_pairs === n && !disabled && fs.chipTextOn, disabled && fs.chipTextOff]}>
+                  {n}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      </View>
+
+      {/* Infinite goal */}
+      {settings.game_mode === 'infinite' && (
+        <View style={fs.section}>
+          <Text style={fs.label}>Correct Answer Goal</Text>
+          <View style={fs.chips}>
+            {INFINITE_GOALS.map((n) => (
+              <TouchableOpacity
+                key={n}
+                style={[fs.chip, settings.infinite_goal === n && fs.chipOn]}
+                onPress={() => onChange('infinite_goal', n)}
+                activeOpacity={0.7}
+              >
+                <Text style={[fs.chipText, settings.infinite_goal === n && fs.chipTextOn]}>{n}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>
+      )}
+
+      {/* Cards left */}
+      <View style={fs.section}>
+        <Text style={fs.label}>Cards Left After Incorrect</Text>
+        <Text style={fs.hint}>How many choices stay visible after a wrong answer. Recommended: 1.</Text>
+        <View style={fs.chips}>
+          {CARDS_LEFT_OPTIONS.map((n) => (
+            <TouchableOpacity
+              key={n}
+              style={[fs.chip, fs.chipWide, settings.cards_left_after_incorrect === n && fs.chipOn]}
+              onPress={() => onChange('cards_left_after_incorrect', n)}
+              activeOpacity={0.7}
+            >
+              <Text style={[fs.chipText, settings.cards_left_after_incorrect === n && fs.chipTextOn]}>
+                {n === 1 ? '1 (Recommended)' : String(n)}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      </View>
+
+      {/* Dataset */}
+      <View style={fs.section}>
+        <Text style={fs.label}>Dataset</Text>
+        <View style={fs.datasetList}>
+          <TouchableOpacity
+            style={[fs.datasetRow, settings.dataset_id === null && fs.datasetRowOn]}
+            onPress={() => handleSelectDataset(null)}
+            activeOpacity={0.7}
+          >
+            <Text style={[fs.datasetName, settings.dataset_id === null && fs.datasetNameOn]}>
+              📦 Default (Built-in Cards)
+            </Text>
+          </TouchableOpacity>
+          {datasets.map((d) => (
+            <TouchableOpacity
+              key={d.id}
+              style={[fs.datasetRow, settings.dataset_id === d.id && fs.datasetRowOn]}
+              onPress={() => handleSelectDataset(d.id)}
+              activeOpacity={0.7}
+            >
+              <View style={fs.datasetRowInner}>
+                <Text style={[fs.datasetName, settings.dataset_id === d.id && fs.datasetNameOn]}>
+                  🗂️ {d.name}
+                </Text>
+                {d.card_count != null && (
+                  <Text style={fs.datasetCount}>{d.card_count} cards</Text>
+                )}
+              </View>
+            </TouchableOpacity>
+          ))}
+        </View>
+      </View>
+
+      {/* Messy */}
+      <View style={fs.section}>
+        <View style={fs.switchRow}>
+          <View>
+            <Text style={fs.switchLabel}>Messy Mode</Text>
+            <Text style={fs.hint}>Cards appear rotated or tilted</Text>
+          </View>
+          <Switch
+            value={settings.messy}
+            onValueChange={(v) => onChange('messy', v)}
+            trackColor={{ true: colors.primary, false: colors.border }}
+          />
+        </View>
+        {settings.messy && (
+          <View style={fs.subToggles}>
+            {([
+              ['messy_rotation', 'Rotate 180°'],
+              ['messy_flip', 'Rotate 90° (sideways)'],
+              ['messy_tilt', 'Slight tilt (15–30°)'],
+            ] as [keyof ClientSettings, string][]).map(([key, label]) => (
+              <View key={key} style={fs.switchRow}>
+                <Text style={fs.subLabel}>{label}</Text>
+                <Switch
+                  value={settings[key] as boolean}
+                  onValueChange={(v) => onChange(key, v)}
+                  trackColor={{ true: colors.primary, false: colors.border }}
+                />
+              </View>
+            ))}
+          </View>
+        )}
+      </View>
+
+      {/* Shuffle */}
+      <View style={fs.section}>
+        <View style={fs.switchRow}>
+          <View>
+            <Text style={fs.switchLabel}>Shuffle Cards</Text>
+            <Text style={fs.hint}>Randomize card order each session</Text>
+          </View>
+          <Switch
+            value={settings.shuffle}
+            onValueChange={(v) => onChange('shuffle', v)}
+            trackColor={{ true: colors.primary, false: colors.border }}
+          />
+        </View>
+      </View>
+    </>
+  );
+}
+
+// ─── Main screen ──────────────────────────────────────────────────────────────
+
+export default function ConfigureScreen() {
+  const { id }      = useLocalSearchParams<{ id: string }>();
+  const navigation  = useNavigation();
+  const { profile } = useAuthStore();
+  const {
+    clients,
+    datasets,
+    presets,
+    loadingPresets,
+    fetchDatasets,
+    fetchPresets,
+    createPreset,
+    updatePreset,
+    deletePreset,
+    setActivePreset,
+  } = useAdminStore();
+
+  const isParent = profile?.role === 'parent';
+  const myRole: 'parent' | 'clinic' = isParent ? 'parent' : 'clinic';
+
+  const client = clients.find((c) => c.id === id);
+
+  const [mode,           setMode]           = useState<Mode>('list');
+  const [editingPreset,  setEditingPreset]  = useState<Preset | null>(null);
+  const [presetName,     setPresetName]     = useState('');
+  const [settings,       setSettings]       = useState<ClientSettings>(DEFAULT_CLIENT_SETTINGS);
+  const [saving,         setSaving]         = useState(false);
+  const [switchingId,    setSwitchingId]    = useState<string | null>(null);
+  const [deletingId,     setDeletingId]     = useState<string | null>(null);
+
+  useEffect(() => {
+    if (client) navigation.setOptions({ title: client.name });
+  }, [client?.name]);
+
+  const load = useCallback(async () => {
+    if (!id || !profile?.id) return;
+    await Promise.all([
+      fetchPresets(id),
+      fetchDatasets(profile.id, profile.clinic_id),
+    ]);
+  }, [id, profile?.id]);
+
+  useEffect(() => { load(); }, [load]);
+
+  const onChange = <K extends keyof ClientSettings>(key: K, value: ClientSettings[K]) =>
+    setSettings((prev) => ({ ...prev, [key]: value }));
+
+  const openCreate = () => {
+    setEditingPreset(null);
+    setPresetName('');
+    setSettings(DEFAULT_CLIENT_SETTINGS);
+    setMode('create');
+  };
+
+  const openEdit = (preset: Preset) => {
+    setEditingPreset(preset);
+    setPresetName(preset.name);
+    setSettings({ ...DEFAULT_CLIENT_SETTINGS, ...preset.config });
+    setMode('edit');
+  };
+
+  const handleSave = async () => {
+    if (!id || !presetName.trim()) {
+      Alert.alert('Name required', 'Please give this preset a name.');
+      return;
+    }
+    setSaving(true);
+    let result: { error: string | null };
+    if (mode === 'create') {
+      const { error } = await createPreset(id, presetName.trim(), settings);
+      result = { error };
+    } else {
+      result = await updatePreset(editingPreset!.id, presetName.trim(), settings);
+    }
+    setSaving(false);
+    if (result.error) {
+      Alert.alert('Error', result.error);
+    } else {
+      setMode('list');
+    }
+  };
+
+  const handleSetActive = async (preset: Preset) => {
+    if (!id) return;
+    setSwitchingId(preset.id);
+    const { error } = await setActivePreset(id, preset.id);
+    setSwitchingId(null);
+    if (error) Alert.alert('Error', error);
+  };
+
+  const handleDelete = (preset: Preset) => {
+    Alert.alert(
+      'Delete Preset',
+      `Delete "${preset.name}"? This cannot be undone.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            setDeletingId(preset.id);
+            const { error } = await deletePreset(preset.id);
+            setDeletingId(null);
+            if (error) Alert.alert('Error', error);
+          },
+        },
+      ]
+    );
+  };
+
+  // ── Form mode (create / edit) ────────────────────────────
+
+  if (mode === 'create' || mode === 'edit') {
+    return (
+      <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+        {/* Header */}
+        <View style={styles.formHeader}>
+          <TouchableOpacity onPress={() => setMode('list')} activeOpacity={0.7}>
+            <Text style={styles.backLink}>← Back to Presets</Text>
+          </TouchableOpacity>
+          <Text style={styles.formTitle}>
+            {mode === 'create' ? `New ${isParent ? 'Parent' : 'Clinic'} Preset` : `Edit: ${editingPreset?.name}`}
+          </Text>
+        </View>
+
+        {/* Preset name */}
+        <View style={styles.nameSection}>
+          <Text style={styles.nameLabel}>Preset Name</Text>
+          <TextInput
+            style={styles.nameInput}
+            value={presetName}
+            onChangeText={setPresetName}
+            placeholder={isParent ? 'e.g. Home — Easy' : 'e.g. Clinic In-Session'}
+            placeholderTextColor={colors.textMuted}
+            maxLength={60}
+            returnKeyType="done"
+            autoFocus={mode === 'create'}
+          />
+        </View>
+
+        <SettingsForm settings={settings} datasets={datasets} onChange={onChange} />
+
+        <TouchableOpacity
+          style={[styles.saveBtn, saving && styles.saveBtnOff]}
+          onPress={handleSave}
+          disabled={saving}
+          activeOpacity={0.85}
+        >
+          {saving ? (
+            <ActivityIndicator color={colors.white} />
+          ) : (
+            <Text style={styles.saveBtnText}>
+              {mode === 'create' ? 'Create Preset' : 'Save Changes'}
+            </Text>
+          )}
+        </TouchableOpacity>
+
+        <View style={{ height: spacing.xxl }} />
+      </ScrollView>
+    );
+  }
+
+  // ── List mode ────────────────────────────────────────────
+
+  const myPresets    = presets.filter((p) => p.created_by_role === myRole);
+  const otherPresets = presets.filter((p) => p.created_by_role !== myRole);
+  const otherLabel   = isParent ? 'Clinic Presets' : 'Parent Presets';
+
+  if (loadingPresets) {
+    return (
+      <View style={styles.centered}>
+        <ActivityIndicator size="large" color={colors.primary} />
+      </View>
+    );
+  }
+
+  return (
+    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      <Text style={styles.screenHint}>
+        One preset is active at a time. Both parent and clinic can switch which one is active.
+      </Text>
+
+      {/* My presets */}
+      <View style={styles.groupHeader}>
+        <Text style={styles.groupTitle}>{isParent ? '🏠 My Presets' : '🏥 Clinic Presets'}</Text>
+        <TouchableOpacity style={styles.newBtn} onPress={openCreate} activeOpacity={0.8}>
+          <Text style={styles.newBtnText}>+ New</Text>
+        </TouchableOpacity>
+      </View>
+
+      {myPresets.length === 0 ? (
+        <View style={styles.emptyGroup}>
+          <Text style={styles.emptyText}>No presets yet — tap + New to create one.</Text>
+        </View>
+      ) : (
+        myPresets.map((preset) => (
+          <PresetCard
+            key={preset.id}
+            preset={preset}
+            canEdit
+            onEdit={() => openEdit(preset)}
+            onDelete={() => handleDelete(preset)}
+            onSetActive={() => handleSetActive(preset)}
+            switching={switchingId === preset.id}
+            deleting={deletingId === preset.id}
+          />
+        ))
+      )}
+
+      {/* Other side's presets */}
+      {otherPresets.length > 0 && (
+        <>
+          <View style={[styles.groupHeader, { marginTop: spacing.lg }]}>
+            <Text style={styles.groupTitle}>{isParent ? '🏥' : '🏠'} {otherLabel}</Text>
+          </View>
+          {otherPresets.map((preset) => (
+            <PresetCard
+              key={preset.id}
+              preset={preset}
+              canEdit={false}
+              onSetActive={() => handleSetActive(preset)}
+              switching={switchingId === preset.id}
+            />
+          ))}
+        </>
+      )}
+
+      <View style={{ height: spacing.xxl }} />
+    </ScrollView>
+  );
+}
+
+// ─── Preset card component ────────────────────────────────────────────────────
+
+function PresetCard({
+  preset,
+  canEdit,
+  onEdit,
+  onDelete,
+  onSetActive,
+  switching,
+  deleting,
+}: {
+  preset: Preset;
+  canEdit: boolean;
+  onEdit?: () => void;
+  onDelete?: () => void;
+  onSetActive: () => void;
+  switching: boolean;
+  deleting?: boolean;
+}) {
+  const cfg = preset.config;
+
+  return (
+    <View style={[card.container, preset.is_active && card.containerActive]}>
+      <View style={card.row}>
+        <View style={card.info}>
+          <View style={card.nameRow}>
+            <Text style={card.name} numberOfLines={1}>{preset.name}</Text>
+            {preset.is_active && (
+              <View style={card.activeBadge}>
+                <Text style={card.activeBadgeText}>Active</Text>
+              </View>
+            )}
+          </View>
+          <Text style={card.meta}>
+            {cfg.game_mode === 'infinite' ? '∞ Infinite' : '▶ Standard'}
+            {'  ·  '}{cfg.num_pairs} pairs
+            {cfg.messy ? '  ·  🌀 Messy' : ''}
+            {cfg.shuffle ? '  ·  🔀 Shuffle' : ''}
+            {cfg.dataset_id ? '  ·  🗂️ Custom set' : ''}
+          </Text>
+        </View>
+        <View style={card.actions}>
+          {!preset.is_active && (
+            <TouchableOpacity
+              style={card.setActiveBtn}
+              onPress={onSetActive}
+              disabled={switching}
+              activeOpacity={0.8}
+            >
+              {switching ? (
+                <ActivityIndicator size="small" color={colors.primary} />
+              ) : (
+                <Text style={card.setActiveBtnText}>Set Active</Text>
+              )}
+            </TouchableOpacity>
+          )}
+          {canEdit && (
+            <>
+              <TouchableOpacity style={card.editBtn} onPress={onEdit} activeOpacity={0.8}>
+                <Text style={card.editBtnText}>Edit</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={card.deleteBtn}
+                onPress={onDelete}
+                disabled={deleting}
+                activeOpacity={0.8}
+              >
+                {deleting ? (
+                  <ActivityIndicator size="small" color={colors.error} />
+                ) : (
+                  <Text style={card.deleteBtnText}>✕</Text>
+                )}
+              </TouchableOpacity>
+            </>
+          )}
+        </View>
+      </View>
+    </View>
+  );
+}
+
+// ─── Styles ───────────────────────────────────────────────────────────────────
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.background },
+  content:   { padding: spacing.md, gap: spacing.md, paddingBottom: spacing.xxl },
+  centered:  { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  screenHint: { ...typography.caption, color: colors.textMuted, lineHeight: 18 },
+
+  groupHeader: { flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'space-between' as const },
+  groupTitle:  { fontSize: 15, fontWeight: '800' as const, color: colors.text },
+  newBtn: {
+    backgroundColor: colors.primary,
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: 5,
+    borderRadius: radius.md,
+  },
+  newBtnText: { color: colors.white, fontWeight: '700' as const, fontSize: 13 },
+  emptyGroup: {
+    padding: spacing.md,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderStyle: 'dashed' as const,
+    alignItems: 'center' as const,
+  },
+  emptyText: { ...typography.caption, color: colors.textMuted },
+
+  // Form
+  formHeader: { gap: spacing.xs },
+  backLink:   { ...typography.caption, color: colors.primary, fontWeight: '700' as const },
+  formTitle:  { fontSize: 16, fontWeight: '800' as const, color: colors.text },
+  nameSection: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    padding: spacing.md,
+    gap: spacing.xs,
+    ...shadow.sm,
+  },
+  nameLabel: { ...typography.label, textTransform: 'uppercase' as const, letterSpacing: 0.8 },
+  nameInput: {
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    padding: spacing.sm,
+    fontSize: 15,
+    fontWeight: '700' as const,
+    color: colors.text,
+    backgroundColor: colors.surfaceAlt,
+  },
+  saveBtn: {
+    backgroundColor: colors.primary,
+    borderRadius: radius.md,
+    padding: spacing.md + 2,
+    alignItems: 'center' as const,
+    ...shadow.md,
+  },
+  saveBtnOff:  { opacity: 0.6 },
+  saveBtnText: { color: colors.white, fontSize: 16, fontWeight: '700' as const },
+});
+
+const card = StyleSheet.create({
+  container: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    padding: spacing.md,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    ...shadow.sm,
+  },
+  containerActive: { borderColor: colors.primary },
+  row:    { flexDirection: 'row' as const, alignItems: 'center' as const, gap: spacing.sm },
+  info:   { flex: 1, gap: 3 },
+  nameRow: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: spacing.xs, flexWrap: 'wrap' as const },
+  name:   { fontSize: 14, fontWeight: '800' as const, color: colors.text, flexShrink: 1 },
+  activeBadge: {
+    backgroundColor: colors.primaryLight,
+    borderRadius: radius.sm,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  activeBadgeText: { fontSize: 11, fontWeight: '700' as const, color: colors.primary },
+  meta:   { ...typography.caption, color: colors.textMuted },
+  actions: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: spacing.xs },
+  setActiveBtn: {
+    borderWidth: 1.5,
+    borderColor: colors.primary,
+    borderRadius: radius.sm,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 5,
+    minWidth: 78,
+    alignItems: 'center' as const,
+  },
+  setActiveBtnText: { color: colors.primary, fontWeight: '700' as const, fontSize: 12 },
+  editBtn: {
+    backgroundColor: colors.surfaceAlt,
+    borderRadius: radius.sm,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 5,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  editBtnText: { color: colors.text, fontWeight: '600' as const, fontSize: 12 },
+  deleteBtn: {
+    width: 30,
+    height: 30,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    borderColor: colors.error,
+  },
+  deleteBtnText: { color: colors.error, fontWeight: '700' as const, fontSize: 13 },
+});
+
+// ─── Form section styles ──────────────────────────────────────────────────────
+
+const fs = StyleSheet.create({
+  section: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    padding: spacing.md,
+    gap: spacing.sm,
+    ...shadow.sm,
+  },
+  label:    { ...typography.label, textTransform: 'uppercase' as const, letterSpacing: 0.8 },
+  hint:     { ...typography.caption, lineHeight: 18 },
+  segmented: {
+    flexDirection: 'row' as const,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    overflow: 'hidden' as const,
+  },
+  segment:      { flex: 1, padding: spacing.sm, alignItems: 'center' as const, backgroundColor: colors.surfaceAlt },
+  segmentOn:    { backgroundColor: colors.primary },
+  segmentText:  { ...typography.bodyMed, color: colors.textMuted },
+  segmentTextOn:{ color: colors.white },
+  chips:     { flexDirection: 'row' as const, flexWrap: 'wrap' as const, gap: spacing.sm },
+  chip:      { width: 44, height: 44, borderRadius: radius.md, borderWidth: 1.5, borderColor: colors.border, alignItems: 'center' as const, justifyContent: 'center' as const, backgroundColor: colors.surfaceAlt },
+  chipWide:  { width: 'auto' as const, paddingHorizontal: spacing.md },
+  chipOn:    { borderColor: colors.primary, backgroundColor: colors.primaryLight },
+  chipOff:   { opacity: 0.3, borderStyle: 'dashed' as const },
+  chipText:    { ...typography.bodyMed, color: colors.textMuted },
+  chipTextOn:  { color: colors.primary },
+  chipTextOff: { color: colors.textMuted },
+  datasetList: { gap: spacing.xs },
+  datasetRow:  { padding: spacing.sm, borderRadius: radius.md, borderWidth: 1.5, borderColor: colors.border },
+  datasetRowOn:{ borderColor: colors.primary, backgroundColor: colors.primaryLight },
+  datasetRowInner: { flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'space-between' as const },
+  datasetName:    { ...typography.bodyMed, color: colors.textMuted },
+  datasetNameOn:  { color: colors.primary },
+  datasetCount:   { ...typography.caption, color: colors.textMuted },
+  switchRow:   { flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'space-between' as const },
+  switchLabel: { ...typography.bodyMed },
+  subLabel:    { ...typography.body, color: colors.textMuted },
+  subToggles:  { gap: spacing.sm, paddingTop: spacing.sm, borderTopWidth: 1, borderTopColor: colors.border },
+});
