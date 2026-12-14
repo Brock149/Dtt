@@ -18,7 +18,8 @@ import { useGameStore } from '../stores/gameStore';
 import { Card } from '../components/Card';
 import { DraggableCard } from '../components/DraggableCard';
 import { FeedbackOverlay } from '../components/FeedbackOverlay';
-import { loadSounds, playRewardSound, unloadSounds, SoundId } from '../utils/sound';
+import { loadSounds, unloadSounds, SoundId } from '../utils/sound';
+import { playRewardFeedback, resolveRewardTier } from '../utils/rewards';
 import { useSettingsStore } from '../stores/settingsStore';
 
 interface AbsoluteRect { x: number; y: number; width: number; height: number; }
@@ -190,13 +191,15 @@ export default function GameScreen() {
     [exampleCards, matchedIds, fadedCardIds, attemptMatch, advanceToNextCard, measureAllCards]
   );
 
+  const rewardTier = resolveRewardTier({ streak: currentStreak });
+  const soundEnabled = useSettingsStore((s) => s.getSetting<boolean>('soundEnabled', true));
+  const hapticsEnabled = useSettingsStore((s) => s.getSetting<boolean>('hapticsEnabled', true));
+
   useEffect(() => {
     if (lastResult === 'incorrect') {
       clearResult();
     } else if (lastResult === 'correct') {
-      playRewardSound();
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      if (currentStreak >= 5) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+      playRewardFeedback(rewardTier, { soundEnabled, hapticsEnabled });
     }
   }, [lastResult]);
 
@@ -211,16 +214,8 @@ export default function GameScreen() {
     router.replace('/');
   };
 
-  const streakGlow = currentStreak >= 10
-    ? { borderWidth: 4, borderColor: COLORS.orange }
-    : currentStreak >= 5
-      ? { borderWidth: 3, borderColor: COLORS.yellow }
-      : {};
-
   return (
-    <View
-      style={[styles.container, streakGlow]}
-    >
+    <View style={styles.container}>
       {/* ── Deck ── */}
       <View style={[styles.deckArea, { width: deckWidth }]}>
         <Pressable onPress={handleExit} style={styles.exitButton}>
@@ -334,7 +329,9 @@ export default function GameScreen() {
         </Animated.View>
       </View>
 
-      {lastResult === 'correct' && <FeedbackOverlay onDismiss={clearResult} />}
+      {lastResult === 'correct' && (
+        <FeedbackOverlay tier={rewardTier} onDismiss={clearResult} />
+      )}
     </View>
   );
 }

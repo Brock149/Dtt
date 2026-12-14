@@ -1,8 +1,11 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View, Pressable, ScrollView, useWindowDimensions } from 'react-native';
 import { useRouter } from 'expo-router';
 import { COLORS, SPACING, FONT_SIZE, BORDER_RADIUS } from '../constants/theme';
 import { useGameStore } from '../stores/gameStore';
+import { RewardCelebration } from '../components/rewards/RewardCelebration';
+import { playRewardFeedback } from '../utils/rewards';
+import { useSettingsStore } from '../stores/settingsStore';
 
 function getStars(correctFirstTry: number, total: number): number {
   const ratio = correctFirstTry / total;
@@ -19,12 +22,19 @@ export default function ResultsScreen() {
     totalCorrect, totalIncorrect, longestStreak, gameMode,
     startGame, resetGame,
   } = useGameStore();
+  const [showFinale, setShowFinale] = useState(true);
+  const soundEnabled = useSettingsStore((s) => s.getSetting<boolean>('soundEnabled', true));
+  const hapticsEnabled = useSettingsStore((s) => s.getSetting<boolean>('hapticsEnabled', true));
 
   const deckSize = gameMode === 'infinite' ? totalCorrect + totalIncorrect : (effectiveDeckSize || numberOfPairs);
   const stars = gameMode === 'infinite'
     ? getStars(totalCorrect, totalCorrect + totalIncorrect)
     : getStars(correctFirstTry, deckSize);
   const compact = screenH < 500;
+
+  useEffect(() => {
+    playRewardFeedback('finale', { soundEnabled, hapticsEnabled });
+  }, []);
 
   const handlePlayAgain = () => {
     startGame();
@@ -37,6 +47,7 @@ export default function ResultsScreen() {
   };
 
   return (
+    <View style={styles.root}>
     <ScrollView
       contentContainerStyle={[styles.container, { minHeight: screenH }]}
       showsVerticalScrollIndicator={false}
@@ -102,6 +113,10 @@ export default function ResultsScreen() {
         </View>
       </View>
     </ScrollView>
+    {showFinale && (
+      <RewardCelebration tier="finale" onDismiss={() => setShowFinale(false)} />
+    )}
+    </View>
   );
 }
 
@@ -134,6 +149,10 @@ const statStyles = StyleSheet.create({
 });
 
 const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    backgroundColor: COLORS.background,
+  },
   container: {
     flex: 1,
     flexDirection: 'row',
