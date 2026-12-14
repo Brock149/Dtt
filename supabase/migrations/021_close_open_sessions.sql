@@ -29,8 +29,26 @@ set
     0
   )
 where gs.ended_at is null
-  -- Skip brand-new in-progress sessions (started in the last 2 minutes)
-  and gs.started_at < now() - interval '2 minutes';
+  -- Only close sessions idle for 2+ minutes (no recent events; or never had events
+  -- and started 2+ minutes ago). Active play is left alone.
+  and (
+    (
+      not exists (
+        select 1 from public.session_events se
+        where se.session_id = gs.id
+          and se.timestamp_ms is not null
+          and se.timestamp_ms > 0
+      )
+      and gs.started_at < now() - interval '2 minutes'
+    )
+    or (
+      select to_timestamp(max(se.timestamp_ms) / 1000.0)
+      from public.session_events se
+      where se.session_id = gs.id
+        and se.timestamp_ms is not null
+        and se.timestamp_ms > 0
+    ) < now() - interval '2 minutes'
+  );
 
 -- 2) Report series: include ended_at + fallback estimate for any still-open rows.
 create or replace function public.get_session_series(
