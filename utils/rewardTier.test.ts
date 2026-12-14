@@ -10,6 +10,19 @@ describe('resolveRewardTier', () => {
     expect(resolveRewardTier({ streak: 9 })).toBe('match');
   });
 
+  it('correct after a miss (streak 0) is only the small cheer', () => {
+    expect(resolveRewardTier({ streak: 0 })).toBe('match');
+  });
+
+  it('streak 3 reset: after miss, milestone cheer only returns on a fresh first-try streak', () => {
+    // After miss + correct_after_error, UI streak is 0 → small cheer only.
+    expect(resolveRewardTier({ streak: 0 })).toBe('match');
+    // Building back: first-try 1, 2 stay match; first-try 3 escalates again.
+    expect(resolveRewardTier({ streak: 1 })).toBe('match');
+    expect(resolveRewardTier({ streak: 2 })).toBe('match');
+    expect(resolveRewardTier({ streak: 3 })).toBe('streak3');
+  });
+
   it('escalates on streak milestones', () => {
     expect(resolveRewardTier({ streak: 3 })).toBe('streak3');
     expect(resolveRewardTier({ streak: 5 })).toBe('streak5');

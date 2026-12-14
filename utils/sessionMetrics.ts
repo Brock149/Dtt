@@ -53,8 +53,10 @@ export function applyAnswer(
   cardId: string,
 ): { next: SessionTotals; event: MetricEvent } {
   if (isCorrect) {
+    // Reward + longest_streak only advance on first-try correct.
+    // Miss already set currentStreak to 0; correct-after-error keeps it at 0.
     const isFirstAttempt = state.wrongsOnCurrentCard === 0;
-    const currentStreak = state.currentStreak + 1;
+    const currentStreak = isFirstAttempt ? state.currentStreak + 1 : 0;
     const longestStreak = Math.max(state.longestStreak, currentStreak);
     const next: SessionTotals = {
       ...state,
@@ -69,6 +71,7 @@ export function applyAnswer(
       event: {
         eventType: isFirstAttempt ? 'correct' : 'correct_after_error',
         cardId,
+        // correct: first-try streak length; correct_after_error: 0 (not a streak hit)
         streakCount: currentStreak,
         timestampMs,
       },
@@ -107,12 +110,22 @@ export function aggregateAnswerEvents(events: MetricEvent[]): SessionTotals {
       };
       continue;
     }
+    if (event.eventType === 'correct_after_error') {
+      // Never extend streak from a prompted/forced correct (even if older rows
+      // stored a non-zero streak_count before this fix).
+      state = {
+        ...state,
+        totalCorrect: state.totalCorrect + 1,
+        currentStreak: 0,
+        wrongsOnCurrentCard: 0,
+      };
+      continue;
+    }
     const streak = event.streakCount;
     state = {
       ...state,
       totalCorrect: state.totalCorrect + 1,
-      correctFirstTry:
-        state.correctFirstTry + (event.eventType === 'correct' ? 1 : 0),
+      correctFirstTry: state.correctFirstTry + 1,
       currentStreak: streak,
       longestStreak: Math.max(state.longestStreak, streak),
       wrongsOnCurrentCard: 0,

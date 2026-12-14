@@ -15,11 +15,14 @@ export async function playRewardHaptics(
 ): Promise<void> {
   if (!enabled) return;
   try {
+    // Prefer impact + notification for a stronger Taptic pulse on iPhone.
+    // (notificationAsync alone can feel faint; both are no-ops if System Haptics is off.)
     switch (level) {
       case 'light':
         await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
         break;
       case 'medium':
+        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
         break;
       case 'heavy':
@@ -29,10 +32,12 @@ export async function playRewardHaptics(
       case 'success':
       default:
         await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
         break;
     }
-  } catch {
-    // Devices without haptics — ignore
+  } catch (err) {
+    // Unsupported device / simulator — log so silent System Haptics isn't confused with a crash.
+    console.warn('[haptics]', err);
   }
 }
 
@@ -43,8 +48,11 @@ export async function playRewardFeedback(
 ): Promise<void> {
   const { soundEnabled = true, hapticsEnabled = true } = opts;
   const visual = TIER_VISUALS[tier];
+  // Fire haptics immediately — don't wait on sound load/replay.
+  const hapticPromise = playRewardHaptics(visual.haptic, hapticsEnabled);
   if (soundEnabled) {
-    await playRewardSound();
+    await Promise.all([hapticPromise, playRewardSound()]);
+  } else {
+    await hapticPromise;
   }
-  await playRewardHaptics(visual.haptic, hapticsEnabled);
 }

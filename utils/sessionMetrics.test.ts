@@ -42,11 +42,15 @@ describe('golden session — known taps → known totals', () => {
     expect(state.correctFirstTry).toBe(3);
     expect(state.totalIncorrect).toBe(1);
     expect(firstTryAccuracyPercent(state.correctFirstTry, state.totalCorrect)).toBe(75);
+    // Streak: apple=1, banana=2, miss→0, carrot after miss stays 0, donut first-try=1
+    expect(state.currentStreak).toBe(1);
+    expect(state.longestStreak).toBe(2);
 
     const aggregated = aggregateAnswerEvents(events);
     expect(aggregated.totalCorrect).toBe(4);
     expect(aggregated.correctFirstTry).toBe(3);
     expect(aggregated.totalIncorrect).toBe(1);
+    expect(aggregated.longestStreak).toBe(2);
     expect(countMissTries(events)).toEqual({ try1: 1, try2: 0, try3: 0, try4plus: 0 });
   });
 
@@ -72,6 +76,38 @@ describe('golden session — known taps → known totals', () => {
     expect(eventTypes).toEqual(['incorrect', 'incorrect', 'correct_after_error']);
     expect(events[0].streakCount).toBe(1);
     expect(events[1].streakCount).toBe(2);
+    // correct_after_error does not extend streak
+    expect(events[2].streakCount).toBe(0);
+    expect(state.currentStreak).toBe(0);
+    expect(state.longestStreak).toBe(0);
+  });
+
+  it('first-try correct extends streak; correct after miss does not', () => {
+    let state = emptyTotals();
+    let t = 10;
+    const play = (correct: boolean, cardId: string) => {
+      const result = applyAnswer(state, correct, t++, cardId);
+      state = result.next;
+      return result.event;
+    };
+
+    expect(play(true, 'a').streakCount).toBe(1);
+    expect(state.currentStreak).toBe(1);
+    expect(play(true, 'b').streakCount).toBe(2);
+    expect(play(true, 'c').streakCount).toBe(3);
+    expect(state.currentStreak).toBe(3);
+    expect(state.longestStreak).toBe(3);
+
+    play(false, 'd');
+    expect(state.currentStreak).toBe(0);
+
+    const afterMiss = play(true, 'd');
+    expect(afterMiss.eventType).toBe('correct_after_error');
+    expect(afterMiss.streakCount).toBe(0);
+    expect(state.currentStreak).toBe(0);
+    expect(state.longestStreak).toBe(3);
+    expect(state.correctFirstTry).toBe(3);
+    expect(state.totalCorrect).toBe(4);
   });
 
   it('quit mid-deck keeps partial finished trials only', () => {
@@ -98,11 +134,13 @@ describe('golden session — known taps → known totals', () => {
       { eventType: 'correct', cardId: 'a', streakCount: 1, timestampMs: 1 },
       { eventType: 'fade', cardId: 'b', streakCount: 0, timestampMs: 2 },
       { eventType: 'incorrect', cardId: 'c', streakCount: 1, timestampMs: 3 },
-      { eventType: 'correct_after_error', cardId: 'c', streakCount: 1, timestampMs: 4 },
+      { eventType: 'correct_after_error', cardId: 'c', streakCount: 0, timestampMs: 4 },
     ];
     const totals = aggregateAnswerEvents(events);
     expect(totals.totalCorrect).toBe(2);
     expect(totals.correctFirstTry).toBe(1);
     expect(totals.totalIncorrect).toBe(1);
+    expect(totals.currentStreak).toBe(0);
+    expect(totals.longestStreak).toBe(1);
   });
 });

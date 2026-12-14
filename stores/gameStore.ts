@@ -493,8 +493,10 @@ export const useGameStore = create<GameState>((set, get) => ({
 
     if (isCorrect) {
       // A trial is first-try correct only if NO wrong press happened on this card.
+      // Streak (UI rewards + longest_streak) advances only on first-try correct;
+      // correct-after-error still counts as a finished trial but keeps streak at 0.
       const isFirstAttempt = wrongsOnCurrentCard === 0;
-      const newStreak = currentStreak + 1;
+      const newStreak = isFirstAttempt ? currentStreak + 1 : 0;
       const newLongest = Math.max(longestStreak, newStreak);
       const newTotalCorrect = totalCorrect + 1;
       const newCorrectFirstTry = correctFirstTry + (isFirstAttempt ? 1 : 0);
