@@ -33,6 +33,7 @@ export default function HomeScreen() {
   const { user, signOut } = useAuthStore();
   const { profiles, activeProfile, loadProfiles, setActiveProfile } = useProfileStore();
   const compact = screenH < 500;
+  const stack = screenW < 700;
 
   const logoAnim = useRef(new Animated.Value(0)).current;
   const btnAnim  = useRef(new Animated.Value(0)).current;
@@ -124,6 +125,7 @@ export default function HomeScreen() {
 
       useGameStore.getState().applyLockedConfig(config as LockedAdminConfig, customCards);
       useGameStore.getState().setProfileId(activeProfile.id);
+      useGameStore.getState().setActivePreset(activePreset?.id ?? null, activePreset?.name ?? null);
       useGameStore.getState().startGame();
       router.push('/game');
     } catch {
@@ -131,7 +133,7 @@ export default function HomeScreen() {
     } finally {
       setLaunching(false);
     }
-  }, [activeProfile, presets]);
+  }, [activeProfile, presets, activePreset]);
 
   const activePatient  = activeProfile?.role === 'patient' ? activeProfile : null;
   const hasAnyPreset   = presets.length > 0;
@@ -140,8 +142,13 @@ export default function HomeScreen() {
 
   return (
     <ScrollView
-      contentContainerStyle={[styles.scrollContent, { minHeight: screenH, minWidth: screenW }]}
+      style={styles.page}
+      contentContainerStyle={[
+        styles.scrollContent,
+        { minHeight: screenH, flexDirection: stack ? 'column' : 'row' },
+      ]}
       showsVerticalScrollIndicator={false}
+      showsHorizontalScrollIndicator={false}
     >
       {/* ── LEFT: branding ──────────────────────────────────── */}
       <Animated.View
@@ -165,6 +172,7 @@ export default function HomeScreen() {
       <Animated.View
         style={[
           styles.right,
+          stack && styles.rightStack,
           compact && { gap: SPACING.sm },
           {
             opacity: btnAnim,
@@ -300,9 +308,13 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
+  page: {
+    flex: 1,
+    width: '100%',
+  },
   scrollContent: {
     flexGrow: 1,
-    flexDirection: 'row',
+    width: '100%',
     backgroundColor: COLORS.background,
     alignItems: 'center',
     justifyContent: 'center',
@@ -311,6 +323,8 @@ const styles = StyleSheet.create({
   },
   left: {
     flex: 1,
+    minWidth: 0,
+    maxWidth: '100%',
     alignItems: 'center',
     justifyContent: 'center',
     gap: SPACING.xs,
@@ -346,9 +360,15 @@ const styles = StyleSheet.create({
   },
   right: {
     flex: 1,
+    minWidth: 0,
+    maxWidth: '100%',
     alignItems: 'center',
     justifyContent: 'center',
     gap: SPACING.md,
+  },
+  rightStack: {
+    width: '100%',
+    flexGrow: 0,
   },
   // ── Preset pill — floats in the top-right corner ──────────
   presetPill: {
@@ -392,6 +412,8 @@ const styles = StyleSheet.create({
     height: 52,
     flexGrow: 0,
     alignSelf: 'stretch',
+    width: '100%',
+    maxWidth: '100%',
   },
   profileRow: {
     flexDirection: 'row',
@@ -430,7 +452,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: SPACING.md,
-    paddingHorizontal: SPACING.xxl + SPACING.md,
+    paddingHorizontal: SPACING.lg,
+    maxWidth: '100%',
+    alignSelf: 'stretch',
     borderRadius: BORDER_RADIUS.xl,
     backgroundColor: COLORS.orange,
     shadowColor: COLORS.orange,

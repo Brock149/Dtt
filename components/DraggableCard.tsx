@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import { Animated, PanResponder, StyleSheet, Text, Image } from 'react-native';
+import { Animated, PanResponder, StyleSheet, Text, Image, View } from 'react-native';
 import { COLORS, BORDER_RADIUS, SPACING } from '../constants/theme';
 
 interface DraggableCardProps {
@@ -100,11 +100,13 @@ export function DraggableCard({
       {...panResponder.panHandlers}
     >
       {imageUri ? (
-        <Image
-          source={{ uri: imageUri }}
-          style={{ width: emojiSize * 1.8, height: emojiSize * 1.8, borderRadius: 8 }}
-          resizeMode="cover"
-        />
+        <View style={styles.photo}>
+          <Image
+            source={{ uri: imageUri }}
+            style={styles.photoImage}
+            resizeMode="cover"
+          />
+        </View>
       ) : (
         <Text style={[styles.emoji, { fontSize: emojiSize }]}>{emoji}</Text>
       )}
@@ -124,12 +126,22 @@ const styles = StyleSheet.create({
     borderColor: COLORS.orange,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
     shadowColor: COLORS.orange,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,
     shadowRadius: 8,
     elevation: 8,
     zIndex: 999,
+  },
+  photo: {
+    flex: 1,
+    width: '100%',
+    overflow: 'hidden',
+  },
+  photoImage: {
+    width: '100%',
+    height: '100%',
   },
   emoji: {
     textAlign: 'center',

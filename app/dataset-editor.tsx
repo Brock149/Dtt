@@ -14,7 +14,7 @@ import {
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system/legacy';
-import { ImageManipulator } from 'expo-image-manipulator';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { COLORS, SPACING, FONT_SIZE, BORDER_RADIUS } from '../constants/theme';
 import { supabase } from '../utils/supabase';
 import { useProfileStore } from '../stores/profileStore';
@@ -102,10 +102,19 @@ export default function DatasetEditorScreen() {
 
     setUploading(true);
     try {
-      const ref = await ImageManipulator.manipulate(result.assets[0].uri)
-        .resize({ width: 250 })
-        .renderAsync();
-      const manipulated = await ref.saveAsync({ compress: 0.5, format: 'jpeg' });
+      const asset = result.assets[0];
+      let chain = ImageManipulator.manipulate(asset.uri);
+      if (asset.width && asset.height) {
+        const side = Math.min(asset.width, asset.height);
+        chain = chain.crop({
+          originX: Math.floor((asset.width - side) / 2),
+          originY: Math.floor((asset.height - side) / 2),
+          width: side,
+          height: side,
+        });
+      }
+      const ref = await chain.resize({ width: 400 }).renderAsync();
+      const manipulated = await ref.saveAsync({ compress: 0.5, format: SaveFormat.JPEG });
 
       // Create card record via RPC
       const { data: cardData, error: cardError } = await supabase.rpc('create_card', {

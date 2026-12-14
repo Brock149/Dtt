@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import { StyleSheet, Text, Pressable, Animated, ViewStyle, Image } from 'react-native';
+import { StyleSheet, Text, Pressable, Animated, ViewStyle, Image, View } from 'react-native';
 import { COLORS, BORDER_RADIUS, SPACING } from '../constants/theme';
 
 interface CardProps {
@@ -62,8 +62,6 @@ export function Card({
 
   const emojiSize = Math.min(cardWidth, cardHeight) * 0.42;
   const labelSize = Math.max(10, cardWidth * 0.1);
-  const labelHeight = showLabel && label.length > 0 ? labelSize + SPACING.xs + 4 : 0;
-  const imgSize = Math.min(cardWidth - SPACING.sm * 2, cardHeight - SPACING.sm * 2 - labelHeight);
 
   return (
     <Animated.View
@@ -90,11 +88,13 @@ export function Card({
         style={[styles.inner, isFaded && { opacity: 0.3 }]}
       >
         {imageUri ? (
-          <Image
-            source={{ uri: imageUri }}
-            style={{ width: imgSize, height: imgSize, borderRadius: BORDER_RADIUS.sm }}
-            resizeMode="contain"
-          />
+          <View style={styles.photo}>
+            <Image
+              source={{ uri: imageUri }}
+              style={styles.photoImage}
+              resizeMode="cover"
+            />
+          </View>
         ) : (
           <Text style={[styles.emoji, { fontSize: emojiSize }]}>{emoji}</Text>
         )}
@@ -123,8 +123,20 @@ const styles = StyleSheet.create({
   },
   inner: {
     flex: 1,
+    width: '100%',
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
+    borderRadius: BORDER_RADIUS.card,
+  },
+  photo: {
+    flex: 1,
+    width: '100%',
+    overflow: 'hidden',
+  },
+  photoImage: {
+    width: '100%',
+    height: '100%',
   },
   emoji: {
     textAlign: 'center',
