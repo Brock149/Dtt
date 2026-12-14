@@ -9,6 +9,7 @@ export interface ClientProfile {
   name: string;
   role: 'patient';
   clinic_id: string | null;
+  handler_id: string | null;
   avatar_url: string | null;
   created_at: string;
 }
@@ -70,6 +71,8 @@ export interface SessionSeriesItem {
   avg_response_incorrect_ms: number | null;
   accuracy: number;    // first-try correct / total cards
   error_rate: number;  // cards needing retry / total cards
+  preset_id?: string | null;
+  preset_name?: string | null;
 }
 
 export interface CardAccuracyItem {
@@ -91,6 +94,22 @@ export interface ArraySizeBreakdown {
   avg_accuracy: number;
   avg_correct_ms: number | null;
   avg_streak: number;
+}
+
+export interface MissTryCard {
+  card_label: string;
+  try1: number;
+  try2: number;
+  try3: number;
+  try4plus: number;
+}
+
+export interface MissTries {
+  try1: number;
+  try2: number;
+  try3: number;
+  try4plus: number;
+  byCard: MissTryCard[];
 }
 
 export interface MessyBreakdown {
@@ -129,7 +148,8 @@ export interface ClientSettings {
   messy_tilt: boolean;
   shuffle: boolean;
   dataset_id: string | null;
-  cards_left_after_incorrect: 1 | 2 | 3;
+  cards_left_after_incorrect: number;
+  step_down_on_repeat_miss?: boolean;
   infinite_goal: number;
   preset_label: string | null;
 }
@@ -162,6 +182,7 @@ export const DEFAULT_CLIENT_SETTINGS: ClientSettings = {
   shuffle: true,
   dataset_id: null,
   cards_left_after_incorrect: 1,
+  step_down_on_repeat_miss: true,
   infinite_goal: 10,
   preset_label: null,
 };
@@ -177,6 +198,7 @@ interface AdminState {
   cardAccuracy: CardAccuracyItem[];
   arrayBreakdown: ArraySizeBreakdown[];
   messyBreakdown: MessyBreakdown[];
+  missTries: MissTries | null;
   datasets: Dataset[];
   selectedDataset: Dataset | null;
   datasetCards: Card[];
@@ -187,12 +209,13 @@ interface AdminState {
   loadingReport: boolean;
   loadingDatasets: boolean;
   loadingPresets: boolean;
+  presetFilterReady: boolean;
 
   fetchClients: (adminProfileId: string) => Promise<void>;
   createClient: (name: string, handlerProfileId: string) => Promise<{ data: ClientProfile | null; error: string | null }>;
   selectClient: (client: ClientProfile) => void;
   fetchClientSessions: (clientId: string, limit?: number) => Promise<void>;
-  fetchClientReport: (clientId: string, days?: number) => Promise<void>;
+  fetchClientReport: (clientId: string, days?: number, presetId?: string | null) => Promise<void>;
   fetchDatasets: (adminProfileId: string, clinicId?: string | null) => Promise<void>;
   selectDataset: (dataset: Dataset) => void;
   fetchDatasetCards: (datasetId: string) => Promise<void>;
@@ -213,6 +236,7 @@ export const useAdminStore = create<AdminState>((set) => ({
   cardAccuracy: [],
   arrayBreakdown: [],
   messyBreakdown: [],
+  missTries: null,
   datasets: [],
   selectedDataset: null,
   datasetCards: [],
@@ -223,6 +247,7 @@ export const useAdminStore = create<AdminState>((set) => ({
   loadingReport: false,
   loadingDatasets: false,
   loadingPresets: false,
+  presetFilterReady: true,
 
   fetchClients: async (adminProfileId) => {
     set({ loadingClients: true });
@@ -262,17 +287,57 @@ export const useAdminStore = create<AdminState>((set) => ({
     }
   },
 
-  fetchClientReport: async (clientId, days = 30) => {
+  fetchClientReport: async (clientId, days = 30, presetId = null) => {
     set({ loadingReport: true });
+    const filtered = {
+      summary: { p_profile_id: clientId, p_days: days, p_preset_id: presetId },
+      series: { p_profile_id: clientId, p_days: days, p_preset_id: presetId },
+      cards: { p_profile_id: clientId, p_limit: 200, p_days: days, p_preset_id: presetId },
+      breakdown: { p_profile_id: clientId, p_days: days, p_preset_id: presetId },
+    };
+    const plain = {
+      summary: { p_profile_id: clientId, p_days: days },
+      series: { p_profile_id: clientId, p_days: days },
+      cards: { p_profile_id: clientId, p_limit: 200 },
+      breakdown: { p_profile_id: clientId, p_days: days },
+    };
     try {
-      const [summaryRes, seriesRes, cardRes, breakdownRes] = await Promise.all([
-        supabase.rpc('get_client_report_summary', { p_profile_id: clientId, p_days: days }),
-        supabase.rpc('get_session_series', { p_profile_id: clientId, p_days: days }),
-        supabase.rpc('get_card_accuracy_report', { p_profile_id: clientId, p_limit: 200 }),
-        supabase.rpc('get_settings_breakdown', { p_profile_id: clientId, p_days: days }),
+      let presetFilterReady = true;
+      let [summaryRes, seriesRes, cardRes, breakdownRes] = await Promise.all([
+        supabase.rpc('get_client_report_summary', filtered.summary),
+        supabase.rpc('get_session_series', filtered.series),
+        supabase.rpc('get_card_accuracy_report', filtered.cards),
+        supabase.rpc('get_settings_breakdown', filtered.breakdown),
       ]);
+      const unsupported = [summaryRes, seriesRes, cardRes, breakdownRes].some((res) =>
+        /could not find the function|schema cache|p_preset_id/i.test(res.error?.message ?? ''),
+      );
+      if (unsupported) {
+        presetFilterReady = false;
+        [summaryRes, seriesRes, cardRes, breakdownRes] = await Promise.all([
+          supabase.rpc('get_client_report_summary', plain.summary),
+          supabase.rpc('get_session_series', plain.series),
+          supabase.rpc('get_card_accuracy_report', plain.cards),
+          supabase.rpc('get_settings_breakdown', plain.breakdown),
+        ]);
+      }
 
       const breakdown = breakdownRes.data as { byArraySize: ArraySizeBreakdown[]; byMessyMode: MessyBreakdown[] } | null;
+      let missRes = await supabase.rpc('get_miss_tries', {
+        p_profile_id: clientId,
+        p_days: days,
+        p_preset_id: presetId,
+      });
+      if (
+        missRes.error &&
+        /could not find the function|schema cache|p_preset_id/i.test(missRes.error.message ?? '')
+      ) {
+        missRes = await supabase.rpc('get_miss_tries', {
+          p_profile_id: clientId,
+          p_days: days,
+        });
+      }
+      const missTries = missRes.error ? null : (missRes.data as MissTries);
 
       set({
         clientReport: summaryRes.data as ClientReportSummary | null,
@@ -280,6 +345,8 @@ export const useAdminStore = create<AdminState>((set) => ({
         cardAccuracy: (Array.isArray(cardRes.data) ? cardRes.data : []) as CardAccuracyItem[],
         arrayBreakdown: breakdown?.byArraySize ?? [],
         messyBreakdown: breakdown?.byMessyMode ?? [],
+        missTries,
+        presetFilterReady,
         loadingReport: false,
       });
     } catch {
