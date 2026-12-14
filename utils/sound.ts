@@ -33,7 +33,7 @@ export async function loadSounds(soundId: SoundId = 'correct') {
 
     const { sound } = await Audio.Sound.createAsync(
       SOUND_FILES[soundId],
-      { shouldPlay: false }
+      { shouldPlay: false, volume: 1.0 }
     );
     rewardSound = sound;
     currentSoundId = soundId;
@@ -45,6 +45,7 @@ export async function loadSounds(soundId: SoundId = 'correct') {
 export async function playRewardSound() {
   try {
     if (rewardSound) {
+      await rewardSound.setVolumeAsync(1.0);
       await rewardSound.replayAsync();
     }
   } catch {

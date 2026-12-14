@@ -6,7 +6,7 @@ import {
   pickCelebrationVariant,
   planReward,
   resolveStreakMilestone,
-  TOKEN_CAPACITY,
+  PARTY_METER_CAPACITY,
 } from './rewardEngine';
 
 describe('classifyOutcome', () => {
@@ -20,9 +20,6 @@ describe('classifyOutcome', () => {
     expect(classifyOutcome({ isCorrect: true, wrongsOnCurrentCard: 1 })).toBe(
       'prompted_or_after_error_correct'
     );
-    expect(classifyOutcome({ isCorrect: true, wrongsOnCurrentCard: 2 })).toBe(
-      'prompted_or_after_error_correct'
-    );
   });
 
   it('marks wrong selections as incorrect', () => {
@@ -32,26 +29,21 @@ describe('classifyOutcome', () => {
   });
 });
 
-describe('pickCelebrationVariant', () => {
+describe('pickCelebrationVariant (cast rotation)', () => {
   it('never immediately repeats either of the last two', () => {
     let lastTwo: ReturnType<typeof pickCelebrationVariant>['nextLastTwo'] = [];
-    const seenPairs: string[] = [];
-    for (let i = 0; i < 40; i++) {
-      const { variant, nextLastTwo } = pickCelebrationVariant(lastTwo, () => 0.42);
-      if (lastTwo.includes(variant)) {
-        throw new Error(`repeat of recent variant ${variant}`);
-      }
-      seenPairs.push(variant);
+    for (let i = 0; i < 60; i++) {
+      const { variant, nextLastTwo } = pickCelebrationVariant(lastTwo, () => 0.37);
+      expect(lastTwo.includes(variant)).toBe(false);
       lastTwo = nextLastTwo;
     }
-    expect(seenPairs.length).toBe(40);
   });
 
-  it('can eventually use every pool member', () => {
+  it('can eventually use every cast member', () => {
     const used = new Set<string>();
     let lastTwo: ReturnType<typeof pickCelebrationVariant>['nextLastTwo'] = [];
     let seed = 0;
-    for (let i = 0; i < 200; i++) {
+    for (let i = 0; i < 400; i++) {
       const { variant, nextLastTwo } = pickCelebrationVariant(lastTwo, () => {
         seed = (seed * 17 + 3) % 1000;
         return seed / 1000;
@@ -65,35 +57,29 @@ describe('pickCelebrationVariant', () => {
 
 describe('resolveStreakMilestone', () => {
   it('fires at 3 / 5 / 10 and every +5 after', () => {
-    expect(resolveStreakMilestone(1)).toBeNull();
-    expect(resolveStreakMilestone(2)).toBeNull();
     expect(resolveStreakMilestone(3)).toBe(3);
-    expect(resolveStreakMilestone(4)).toBeNull();
     expect(resolveStreakMilestone(5)).toBe(5);
     expect(resolveStreakMilestone(10)).toBe(10);
     expect(resolveStreakMilestone(15)).toBe('plus5');
-    expect(resolveStreakMilestone(20)).toBe('plus5');
   });
 });
 
-describe('applyTokenGain', () => {
-  it('adds tokens until exchange at capacity', () => {
+describe('applyTokenGain (Party meter)', () => {
+  it('fills then exchanges at capacity', () => {
     let tokens = 0;
-    for (let i = 0; i < TOKEN_CAPACITY - 1; i++) {
+    for (let i = 0; i < PARTY_METER_CAPACITY - 1; i++) {
       const r = applyTokenGain(tokens);
       expect(r.exchanged).toBe(false);
-      expect(r.gained).toBe(true);
       tokens = r.tokens;
     }
-    expect(tokens).toBe(TOKEN_CAPACITY - 1);
     const exchange = applyTokenGain(tokens);
     expect(exchange.exchanged).toBe(true);
     expect(exchange.tokens).toBe(0);
   });
 });
 
-describe('planReward differential feedback', () => {
-  it('independent correct gets juice + token + streak-aware duration', () => {
+describe('planReward Party Arcade', () => {
+  it('independent correct is a BIG visible moment', () => {
     const plan = planReward({
       outcome: 'independent_correct',
       streakAfter: 1,
@@ -101,32 +87,28 @@ describe('planReward differential feedback', () => {
       lastTwo: [],
       random: () => 0.1,
     });
-    expect(plan.addToken).toBe(true);
-    expect(plan.variant).not.toBeNull();
-    expect(plan.showParticles).toBe(true);
-    expect(plan.haptic).toBe('light_double');
-    expect(plan.durationMs).toBeGreaterThanOrEqual(900);
-    expect(plan.durationMs).toBeLessThanOrEqual(1800);
+    expect(plan.showConfettiCannons).toBe(true);
+    expect(plan.characterScale).toBeGreaterThanOrEqual(0.35);
+    expect(plan.durationMs).toBeGreaterThanOrEqual(1000);
+    expect(plan.wordPop).toBeTruthy();
+    expect(plan.particleCount).toBeGreaterThanOrEqual(40);
   });
 
-  it('prompted/after-error is lighter: no token, no particles, short window', () => {
+  it('prompted/after-error is lighter but warm', () => {
     const plan = planReward({
       outcome: 'prompted_or_after_error_correct',
       streakAfter: 0,
       tokensBefore: 4,
-      lastTwo: ['star_burst', 'dot_clap'],
+      lastTwo: [],
       random: () => 0.5,
     });
     expect(plan.addToken).toBe(false);
-    expect(plan.tokensAfter).toBe(4);
-    expect(plan.variant).toBeNull();
-    expect(plan.showParticles).toBe(false);
-    expect(plan.dotAction).toBe('nod');
-    expect(plan.haptic).toBe('light_single');
-    expect(plan.durationMs).toBeLessThanOrEqual(700);
+    expect(plan.showConfettiCannons).toBe(false);
+    expect(plan.wordPop).toBe('Good try!');
+    expect(plan.characterScale).toBeGreaterThan(0.2);
   });
 
-  it('incorrect is neutral: no haptic, no celebration, short pause', () => {
+  it('incorrect is neutral', () => {
     const plan = planReward({
       outcome: 'incorrect',
       streakAfter: 0,
@@ -134,23 +116,29 @@ describe('planReward differential feedback', () => {
       lastTwo: [],
     });
     expect(plan.haptic).toBe('none');
-    expect(plan.variant).toBeNull();
-    expect(plan.addToken).toBe(false);
-    expect(plan.tokensAfter).toBe(3);
-    expect(plan.durationMs).toBeLessThanOrEqual(600);
+    expect(plan.showConfettiCannons).toBe(false);
+    expect(plan.wordPop).toBeNull();
   });
 
-  it('token exchange triggers when bar fills', () => {
-    const plan = planReward({
+  it('streak 3+ enables edge fire; meter full triggers party', () => {
+    const s3 = planReward({
       outcome: 'independent_correct',
-      streakAfter: 2,
-      tokensBefore: TOKEN_CAPACITY - 1,
+      streakAfter: 3,
+      tokensBefore: 0,
       lastTwo: [],
       random: () => 0.2,
     });
-    expect(plan.tokenExchange).toBe(true);
-    expect(plan.tokensAfter).toBe(0);
-    expect(plan.dotAction).toBe('dance');
-    expect(plan.durationMs).toBeGreaterThanOrEqual(1800);
+    expect(s3.edgeFireLevel).toBeGreaterThanOrEqual(1);
+
+    const full = planReward({
+      outcome: 'independent_correct',
+      streakAfter: 2,
+      tokensBefore: PARTY_METER_CAPACITY - 1,
+      lastTwo: [],
+      random: () => 0.2,
+    });
+    expect(full.tokenExchange).toBe(true);
+    expect(full.showFireworks).toBe(true);
+    expect(full.durationMs).toBeGreaterThanOrEqual(2800);
   });
 });

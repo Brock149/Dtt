@@ -109,6 +109,9 @@ export default function ResultsScreen() {
           >
             <Text style={styles.btnText}>🏠 Home</Text>
           </Pressable>
+          <Text style={styles.credits}>
+            Party Arcade art: Noto Animated Emoji © Google (CC BY 4.0). FX: LottieFiles Simple License.
+          </Text>
         </View>
       </View>
     </ScrollView>
@@ -232,5 +235,12 @@ const styles = StyleSheet.create({
     fontSize: FONT_SIZE.sm,
     fontWeight: '800',
     color: COLORS.textInverse,
+  },
+  credits: {
+    fontSize: 10,
+    color: COLORS.textLight,
+    textAlign: 'center',
+    marginTop: SPACING.xs,
+    lineHeight: 14,
   },
 });

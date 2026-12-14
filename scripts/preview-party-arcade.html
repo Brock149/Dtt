@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Party Arcade Preview</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie.min.js"></script>
+  <style>
+    body { margin: 0; font-family: system-ui, sans-serif; background: #F7F1E8; }
+    .stage {
+      position: relative; width: 844px; height: 390px; margin: 16px auto;
+      background: #FFF3E0; border: 3px solid #2A9D8F; border-radius: 12px;
+      overflow: hidden;
+    }
+    .label { text-align: center; font-weight: 900; font-size: 18px; margin-top: 8px; }
+    .meter {
+      position: absolute; top: 8px; left: 80px; right: 80px; height: 22px;
+      border-radius: 12px; border: 3px solid #fff; background: #ddd; overflow: hidden;
+    }
+    .meter > div { height: 100%; width: 70%;
+      background: linear-gradient(90deg,#FF6B6B,#FFD166,#06D6A0,#118AB2,#9B5DE5); }
+    .meter-cap { position: absolute; top: 2px; left: 0; right: 0; text-align: center;
+      font-weight: 900; font-size: 12px; }
+    .word {
+      position: absolute; left: 50%; bottom: 36px; transform: translateX(-50%);
+      font-size: 42px; font-weight: 900; color: #E76F51;
+      -webkit-text-stroke: 3px #1B4332; paint-order: stroke fill;
+      background: rgba(255,253,249,0.92); padding: 8px 18px; border-radius: 14px;
+      border: 4px solid #1B4332;
+    }
+    .char { position: absolute; left: 50%; top: 42%; transform: translate(-50%,-50%);
+      width: 160px; height: 160px; }
+    .fx { position: absolute; inset: 0; pointer-events: none; }
+    .cannon-l, .cannon-r { position: absolute; bottom: -20px; width: 280px; height: 280px; }
+    .cannon-l { left: -40px; } .cannon-r { right: -40px; transform: scaleX(-1); }
+    .fire { position: absolute; width: 80px; height: 80px; }
+    .streak { position: absolute; top: 48px; right: 16px; background: #E76F51; color: #fff;
+      font-weight: 900; padding: 6px 14px; border-radius: 14px; border: 3px solid #fff; }
+    .frame { position: absolute; inset: 0; border: 8px solid rgba(255,159,67,0.85);
+      border-radius: 8px; pointer-events: none; }
+  </style>
+</head>
+<body>
+  <p class="label">1) First-try correct — big character + confetti + word</p>
+  <div class="stage" id="s1">
+    <div class="meter-cap">⭐ Party meter</div>
+    <div class="meter"><div></div></div>
+    <div class="fx" id="s1-stars"></div>
+    <div class="cannon-l" id="s1-cl"></div>
+    <div class="cannon-r" id="s1-cr"></div>
+    <div class="char" id="s1-char"></div>
+    <div class="word">AWESOME!</div>
+  </div>
+
+  <p class="label">2) Streak 5 — on fire edges + larger cast</p>
+  <div class="stage" id="s2">
+    <div class="frame"></div>
+    <div class="fire" style="left:4px;top:4px" id="s2-f1"></div>
+    <div class="fire" style="right:4px;top:4px" id="s2-f2"></div>
+    <div class="streak">🔥 x5</div>
+    <div class="cannon-l" id="s2-cl"></div>
+    <div class="cannon-r" id="s2-cr"></div>
+    <div class="char" id="s2-char" style="width:180px;height:180px"></div>
+    <div class="word">SUPER!</div>
+  </div>
+
+  <p class="label">3) Streak 10 / power mode</p>
+  <div class="stage" id="s3">
+    <div class="frame" style="border-color:#FFD166;border-width:10px"></div>
+    <div class="fire" style="left:4px;top:4px" id="s3-f1"></div>
+    <div class="fire" style="right:4px;top:4px" id="s3-f2"></div>
+    <div class="streak">🔥 x10</div>
+    <div class="fx" id="s3-fw"></div>
+    <div class="char" id="s3-char" style="width:190px;height:190px"></div>
+    <div class="word">BOOM!</div>
+  </div>
+
+  <p class="label">4) Party meter full</p>
+  <div class="stage" id="s4">
+    <div class="meter"><div style="width:100%"></div></div>
+    <div class="fx" id="s4-fw"></div>
+    <div class="cannon-l" id="s4-cl"></div>
+    <div class="cannon-r" id="s4-cr"></div>
+    <div class="char" id="s4-char" style="width:200px;height:200px"></div>
+    <div class="word">PARTY!</div>
+  </div>
+
+  <p class="label">5) Correct-after-error (lighter)</p>
+  <div class="stage" id="s5">
+    <div class="char" id="s5-char" style="width:110px;height:110px"></div>
+    <div class="word" style="color:#2A9D8F;font-size:28px">Good try!</div>
+  </div>
+
+  <script>
+    const base = '../assets/rewards/lottie';
+    function load(el, path, loop=true) {
+      return lottie.loadAnimation({
+        container: document.getElementById(el),
+        renderer: 'svg', loop, autoplay: true,
+        path
+      });
+    }
+    load('s1-char', base + '/noto/party-face.json');
+    load('s1-cl', base + '/fx/confetti-cannon.json', false);
+    load('s1-cr', base + '/fx/confetti-cannon.json', false);
+    load('s1-stars', base + '/fx/stars-success.json', false);
+
+    load('s2-char', base + '/noto/fire.json');
+    load('s2-f1', base + '/noto/fire.json');
+    load('s2-f2', base + '/noto/fire.json');
+    load('s2-cl', base + '/fx/confetti-cannon.json', false);
+    load('s2-cr', base + '/fx/confetti-cannon.json', false);
+
+    load('s3-char', base + '/noto/rocket.json');
+    load('s3-f1', base + '/noto/fire.json');
+    load('s3-f2', base + '/noto/fire.json');
+    load('s3-fw', base + '/fx/fireworks.json', false);
+
+    load('s4-char', base + '/noto/unicorn.json');
+    load('s4-fw', base + '/fx/fireworks.json', false);
+    load('s4-cl', base + '/finale-confetti.json', false);
+    load('s4-cr', base + '/fx/confetti-cannon.json', false);
+
+    load('s5-char', base + '/noto/star.json');
+  </script>
+</body>
+</html>

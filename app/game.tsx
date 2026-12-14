@@ -18,11 +18,16 @@ import { useGameStore } from '../stores/gameStore';
 import { Card } from '../components/Card';
 import { DraggableCard } from '../components/DraggableCard';
 import { FeedbackOverlay } from '../components/FeedbackOverlay';
-import { TokenBar } from '../components/rewards/TokenBar';
+import { PartyMeter } from '../components/rewards/PartyMeter';
+import { EdgeFire } from '../components/rewards/EdgeFire';
 import { loadSounds, unloadSounds, SoundId } from '../utils/sound';
 import { playRewardFeedback } from '../utils/rewards';
 import { classifyOutcome, type RewardPlan } from '../utils/rewardEngine';
-import { consumeRewardPlan, getRewardTokens } from '../utils/rewardSession';
+import {
+  consumeRewardPlan,
+  getEdgeFireLevel,
+  getRewardTokens,
+} from '../utils/rewardSession';
 import { useSettingsStore } from '../stores/settingsStore';
 
 interface AbsoluteRect { x: number; y: number; width: number; height: number; }
@@ -47,7 +52,8 @@ export default function GameScreen() {
 
   const [activePlan, setActivePlan] = useState<RewardPlan | null>(null);
   const [tokenCount, setTokenCount] = useState(getRewardTokens());
-  const [tokenGlow, setTokenGlow] = useState(false);
+  const [meterPop, setMeterPop] = useState(false);
+  const [edgeFire, setEdgeFire] = useState(getEdgeFireLevel());
 
   const soundPref = useSettingsStore((s) => s.getSetting<SoundId>('rewardSound', 'correct'));
 
@@ -160,21 +166,34 @@ export default function GameScreen() {
     });
     setActivePlan(plan);
     setTokenCount(getRewardTokens());
-    setTokenGlow(plan.milestone === 3 || plan.tokenExchange);
+    setMeterPop(plan.addToken || plan.tokenExchange);
+    setEdgeFire(getEdgeFireLevel());
     void playRewardFeedback(plan);
 
     if (advanceTimer.current) clearTimeout(advanceTimer.current);
+
+    // Non-blocking for independent corrects: next trial unlocks early; juice keeps overlaying.
+    const advanceAt =
+      plan.outcome === 'independent_correct'
+        ? Math.min(550, plan.durationMs)
+        : plan.durationMs;
+
     advanceTimer.current = setTimeout(() => {
-      setActivePlan(null);
       clearResult();
       if (result === 'correct') {
         advanceToNextCard();
       }
+    }, advanceAt);
+
+    setTimeout(() => {
+      setActivePlan(null);
+      setMeterPop(false);
     }, plan.durationMs);
   }, [advanceToNextCard, clearResult]);
 
   const onSelectTarget = useCallback((targetId: string): 'correct' | 'incorrect' | null => {
-    if (activePlan) return null; // pacing lock during reinforcer window
+    // Independent juice is non-blocking; only lock during short incorrect/prompted windows.
+    if (activePlan && activePlan.outcome !== 'independent_correct') return null;
     const wrongsBefore = useGameStore.getState().wrongsOnCurrentCard;
     const result = attemptMatch(targetId);
     runConsequence(result, wrongsBefore);
@@ -219,6 +238,16 @@ export default function GameScreen() {
 
   return (
     <View style={styles.container}>
+      <View style={styles.topChrome} pointerEvents="box-none">
+        <PartyMeter filled={tokenCount} pop={meterPop} />
+        {currentStreak >= 3 && (
+          <View style={styles.streakPill}>
+            <Text style={styles.streakPillText}>🔥 x{currentStreak}</Text>
+          </View>
+        )}
+      </View>
+      <EdgeFire level={edgeFire} />
+
       <View style={[styles.deckArea, { width: deckWidth }]}>
         <Pressable onPress={handleExit} style={styles.exitButton}>
           <Text style={styles.exitText}>✕</Text>
@@ -263,13 +292,6 @@ export default function GameScreen() {
             </>
           )}
         </View>
-        {currentStreak >= 3 && (
-          <View style={[styles.counter, { backgroundColor: COLORS.orange, marginTop: SPACING.xs }]}>
-            <Text style={styles.counterText}>🔥 {currentStreak}</Text>
-            <Text style={styles.counterLabel}>streak</Text>
-          </View>
-        )}
-        <TokenBar tokens={tokenCount} glow={tokenGlow} />
         {gameMode === 'infinite' && totalIncorrect > 0 && (
           <View style={[styles.counter, { backgroundColor: COLORS.coral, marginTop: SPACING.xs }]}>
             <Text style={styles.counterText}>{totalIncorrect}/{infiniteConfig.maxIncorrect}</Text>
@@ -347,6 +369,28 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
     backgroundColor: COLORS.background,
+  },
+  topChrome: {
+    position: 'absolute',
+    top: 4,
+    left: 0,
+    right: 0,
+    zIndex: 70,
+    alignItems: 'center',
+  },
+  streakPill: {
+    marginTop: 4,
+    backgroundColor: '#E76F51',
+    paddingHorizontal: 16,
+    paddingVertical: 6,
+    borderRadius: 16,
+    borderWidth: 3,
+    borderColor: '#FFF',
+  },
+  streakPillText: {
+    color: '#FFF',
+    fontWeight: '900',
+    fontSize: FONT_SIZE.md,
   },
   deckArea: {
     alignItems: 'center',

@@ -1,56 +1,50 @@
 /**
- * FINAL v1 reward engine — pure logic (no RN imports).
- * One Standard package for everyone; no settings knobs.
+ * Party Arcade reward engine — pure logic (no RN imports).
+ * One Standard package; kid-facing “Party meter” (not therapy “tokens”).
  */
+
+import {
+  CHARACTER_POOL,
+  WORD_POOL,
+  type CharacterId,
+} from '../assets/rewards/cast';
 
 export type RewardOutcome =
   | 'independent_correct'
   | 'prompted_or_after_error_correct'
   | 'incorrect';
 
-export type CelebrationVariant =
-  | 'star_burst'
-  | 'dot_clap'
-  | 'high_five'
-  | 'confetti_lite'
-  | 'check_sparkle'
-  | 'firework_arcs';
+/** @deprecated kept for old tests — use CharacterId cast rotation */
+export type CelebrationVariant = CharacterId;
 
 export type StreakMilestone = null | 3 | 5 | 10 | 'plus5';
 
-export const CELEBRATION_POOL: readonly CelebrationVariant[] = [
-  'star_burst',
-  'dot_clap',
-  'high_five',
-  'confetti_lite',
-  'check_sparkle',
-  'firework_arcs',
-] as const;
+export const CELEBRATION_POOL = CHARACTER_POOL;
 
-export const TOKEN_CAPACITY = 10;
+export const PARTY_METER_CAPACITY = 10;
+/** @deprecated alias — prefer PARTY_METER_CAPACITY */
+export const TOKEN_CAPACITY = PARTY_METER_CAPACITY;
 
-export const VOCAL_LINES = ['Nice!', 'Great match!', 'You got it!', 'Yes!'] as const;
+export const VOCAL_LINES = WORD_POOL;
 
-/** Hard caps from FINAL v1 SPEC (ms). */
 export const TIMING = {
-  independentMin: 900,
-  independentTypical: 1200,
-  independentCap: 1800,
-  promptedMin: 450,
-  promptedTypical: 600,
-  promptedCap: 700,
+  independentMin: 1000,
+  independentTypical: 1400,
+  independentCap: 1600,
+  promptedMin: 700,
+  promptedTypical: 900,
+  promptedCap: 1100,
   incorrectMin: 400,
   incorrectTypical: 500,
   incorrectCap: 600,
-  exchangeMin: 1800,
-  exchangeCap: 2200,
-  streak10ExtraCap: 900,
-  plus5ExtraCap: 1200,
+  exchangeMin: 2800,
+  exchangeCap: 3200,
+  streak10ExtraCap: 1600,
+  plus5ExtraCap: 1500,
 } as const;
 
 export function classifyOutcome(opts: {
   isCorrect: boolean;
-  /** Wrong presses already on this stimulus *before* this answer. */
   wrongsOnCurrentCard: number;
 }): RewardOutcome {
   if (!opts.isCorrect) return 'incorrect';
@@ -58,21 +52,22 @@ export function classifyOutcome(opts: {
   return 'independent_correct';
 }
 
-/**
- * Pick uniformly among variants that are not in the last two plays.
- * Returns the next lastTwo history (newest at end).
- */
 export function pickCelebrationVariant(
-  lastTwo: readonly CelebrationVariant[],
+  lastTwo: readonly CharacterId[],
   random: () => number = Math.random
-): { variant: CelebrationVariant; nextLastTwo: CelebrationVariant[] } {
+): { variant: CharacterId; nextLastTwo: CharacterId[] } {
   const blocked = new Set(lastTwo.slice(-2));
-  let candidates = CELEBRATION_POOL.filter((v) => !blocked.has(v));
-  if (candidates.length === 0) candidates = [...CELEBRATION_POOL];
+  let candidates = CHARACTER_POOL.filter((v) => !blocked.has(v));
+  if (candidates.length === 0) candidates = [...CHARACTER_POOL];
   const idx = Math.floor(random() * candidates.length) % candidates.length;
   const variant = candidates[idx];
   const nextLastTwo = [...lastTwo.slice(-1), variant];
   return { variant, nextLastTwo };
+}
+
+export function pickWord(random: () => number = Math.random): string {
+  const i = Math.floor(random() * WORD_POOL.length) % WORD_POOL.length;
+  return WORD_POOL[i];
 }
 
 export function resolveStreakMilestone(streak: number): StreakMilestone {
@@ -83,10 +78,9 @@ export function resolveStreakMilestone(streak: number): StreakMilestone {
   return null;
 }
 
-/** +1 token on independent correct; exchange when hitting capacity. */
 export function applyTokenGain(
   tokens: number,
-  capacity: number = TOKEN_CAPACITY
+  capacity: number = PARTY_METER_CAPACITY
 ): { tokens: number; exchanged: boolean; gained: boolean } {
   const next = tokens + 1;
   if (next >= capacity) {
@@ -96,27 +90,25 @@ export function applyTokenGain(
 }
 
 export function shouldPlayVocal(random: () => number = Math.random): boolean {
-  return random() < 0.3;
+  return random() < 0.85; // Party Arcade: words are the headline, usually on
 }
 
-export function pickVocalLine(
-  random: () => number = Math.random
-): (typeof VOCAL_LINES)[number] {
-  const i = Math.floor(random() * VOCAL_LINES.length) % VOCAL_LINES.length;
-  return VOCAL_LINES[i];
+export function pickVocalLine(random: () => number = Math.random): string {
+  return pickWord(random);
 }
 
 export interface RewardPlan {
   outcome: RewardOutcome;
   durationMs: number;
-  variant: CelebrationVariant | null;
+  /** Character Lottie id (Noto cast). */
+  variant: CharacterId | null;
+  characterScale: number; // fraction of screen width, ~0.35–0.48
   milestone: StreakMilestone;
-  /** Semitone pitch lift for SFX (0–5). */
   pitchSemitones: number;
   addToken: boolean;
   tokenExchange: boolean;
   tokensAfter: number;
-  vocal: (typeof VOCAL_LINES)[number] | null;
+  vocal: string | null;
   haptic:
     | 'none'
     | 'light_single'
@@ -125,23 +117,23 @@ export interface RewardPlan {
     | 'medium_triple';
   showParticles: boolean;
   particleCount: number;
-  dotAction: 'peek' | 'nod' | 'clap' | 'hop' | 'spin' | 'dance' | 'hidden';
-  nextLastTwo: CelebrationVariant[];
+  showConfettiCannons: boolean;
+  showStarburst: boolean;
+  showFireworks: boolean;
+  edgeFire: boolean;
+  edgeFireLevel: 0 | 1 | 2 | 3; // 0 off, 1 streak3, 2 streak5, 3 streak10+
+  wordPop: string | null;
+  nextLastTwo: CharacterId[];
 }
 
 export interface PlanInput {
   outcome: RewardOutcome;
-  /** Streak *after* this answer (0 for prompted/incorrect). */
   streakAfter: number;
   tokensBefore: number;
-  lastTwo: readonly CelebrationVariant[];
+  lastTwo: readonly CharacterId[];
   random?: () => number;
 }
 
-/**
- * Build the full reinforcer plan for one trial consequence.
- * Does not mutate metrics — tokens/streak are inputs from the caller.
- */
 export function planReward(input: PlanInput): RewardPlan {
   const random = input.random ?? Math.random;
 
@@ -150,6 +142,7 @@ export function planReward(input: PlanInput): RewardPlan {
       outcome: 'incorrect',
       durationMs: TIMING.incorrectTypical,
       variant: null,
+      characterScale: 0,
       milestone: null,
       pitchSemitones: 0,
       addToken: false,
@@ -159,7 +152,12 @@ export function planReward(input: PlanInput): RewardPlan {
       haptic: 'none',
       showParticles: false,
       particleCount: 0,
-      dotAction: 'hidden',
+      showConfettiCannons: false,
+      showStarburst: false,
+      showFireworks: false,
+      edgeFire: false,
+      edgeFireLevel: 0,
+      wordPop: null,
       nextLastTwo: [...input.lastTwo],
     };
   }
@@ -168,7 +166,8 @@ export function planReward(input: PlanInput): RewardPlan {
     return {
       outcome: 'prompted_or_after_error_correct',
       durationMs: TIMING.promptedTypical,
-      variant: null,
+      variant: 'star',
+      characterScale: 0.28,
       milestone: null,
       pitchSemitones: 0,
       addToken: false,
@@ -176,14 +175,18 @@ export function planReward(input: PlanInput): RewardPlan {
       tokensAfter: input.tokensBefore,
       vocal: null,
       haptic: 'light_single',
-      showParticles: false,
-      particleCount: 0,
-      dotAction: 'nod',
+      showParticles: true,
+      particleCount: 10,
+      showConfettiCannons: false,
+      showStarburst: true,
+      showFireworks: false,
+      edgeFire: false,
+      edgeFireLevel: 0,
+      wordPop: 'Good try!',
       nextLastTwo: [...input.lastTwo],
     };
   }
 
-  // independent_correct
   const { variant, nextLastTwo } = pickCelebrationVariant(input.lastTwo, random);
   const milestone = resolveStreakMilestone(input.streakAfter);
   const tokenResult = applyTokenGain(input.tokensBefore);
@@ -191,52 +194,68 @@ export function planReward(input: PlanInput): RewardPlan {
 
   let durationMs: number = TIMING.independentTypical;
   let haptic: RewardPlan['haptic'] = 'light_double';
-  let particleCount = 8;
-  let dotAction: RewardPlan['dotAction'] = 'clap';
+  let particleCount = 48;
+  let characterScale = 0.38;
+  let showFireworks = false;
+  let edgeFireLevel: RewardPlan['edgeFireLevel'] = 0;
+
+  if (input.streakAfter >= 3) edgeFireLevel = 1;
+  if (input.streakAfter >= 5) edgeFireLevel = 2;
+  if (input.streakAfter >= 10) edgeFireLevel = 3;
 
   if (milestone === 3) {
-    durationMs = 1300;
-    particleCount = 10;
-    dotAction = 'hop';
+    durationMs = 1500;
+    particleCount = 56;
+    characterScale = 0.4;
   } else if (milestone === 5 || milestone === 'plus5') {
-    durationMs = milestone === 'plus5' ? 1400 : 1400;
+    durationMs = 1550;
     haptic = 'soft_triple';
-    particleCount = 12;
-    dotAction = 'hop';
+    particleCount = 64;
+    characterScale = 0.42;
+    showFireworks = true;
   } else if (milestone === 10) {
     durationMs = 1600;
     haptic = 'soft_triple';
-    particleCount = 12;
-    dotAction = 'spin';
+    particleCount = 72;
+    characterScale = 0.45;
+    showFireworks = true;
   }
 
   if (tokenResult.exchanged) {
-    durationMs = Math.max(durationMs, TIMING.exchangeMin);
-    durationMs = Math.min(durationMs, TIMING.exchangeCap);
+    durationMs = TIMING.exchangeCap;
     haptic = 'medium_triple';
-    particleCount = 12;
-    dotAction = 'dance';
+    particleCount = 80;
+    characterScale = 0.48;
+    showFireworks = true;
   }
 
-  durationMs = Math.min(durationMs, tokenResult.exchanged ? TIMING.exchangeCap : TIMING.independentCap);
+  durationMs = Math.min(
+    durationMs,
+    tokenResult.exchanged ? TIMING.exchangeCap : TIMING.independentCap
+  );
 
-  const vocal =
-    shouldPlayVocal(random) && !tokenResult.exchanged ? pickVocalLine(random) : null;
+  const wordPop = pickWord(random);
 
   return {
     outcome: 'independent_correct',
     durationMs,
     variant,
+    characterScale,
     milestone,
     pitchSemitones,
     addToken: true,
     tokenExchange: tokenResult.exchanged,
     tokensAfter: tokenResult.tokens,
-    vocal,
+    vocal: shouldPlayVocal(random) ? wordPop : wordPop, // always show word in Party Arcade
     haptic,
     showParticles: true,
     particleCount,
-    dotAction,
+    showConfettiCannons: true,
+    showStarburst: true,
+    showFireworks,
+    edgeFire: edgeFireLevel > 0,
+    edgeFireLevel,
+    wordPop,
     nextLastTwo,
   };
 }

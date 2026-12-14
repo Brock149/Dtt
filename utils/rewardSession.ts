@@ -3,16 +3,18 @@ import {
   type CelebrationVariant,
   type RewardOutcome,
   type RewardPlan,
-  TOKEN_CAPACITY,
+  PARTY_METER_CAPACITY,
 } from './rewardEngine';
 
-/** Ephemeral session reward UI state (not persisted / not Chunk A metrics). */
 let tokens = 0;
 let lastTwo: CelebrationVariant[] = [];
+/** Persistent edge-fire level across trials until streak breaks. */
+let edgeFireLevel: 0 | 1 | 2 | 3 = 0;
 
 export function resetRewardSession(): void {
   tokens = 0;
   lastTwo = [];
+  edgeFireLevel = 0;
 }
 
 export function getRewardTokens(): number {
@@ -20,7 +22,11 @@ export function getRewardTokens(): number {
 }
 
 export function getTokenCapacity(): number {
-  return TOKEN_CAPACITY;
+  return PARTY_METER_CAPACITY;
+}
+
+export function getEdgeFireLevel(): 0 | 1 | 2 | 3 {
+  return edgeFireLevel;
 }
 
 export function consumeRewardPlan(opts: {
@@ -35,5 +41,11 @@ export function consumeRewardPlan(opts: {
   });
   tokens = plan.tokensAfter;
   lastTwo = plan.nextLastTwo;
+  if (opts.outcome === 'independent_correct') {
+    edgeFireLevel = plan.edgeFireLevel;
+  } else {
+    // Miss or after-error: soft extinguish
+    edgeFireLevel = 0;
+  }
   return plan;
 }

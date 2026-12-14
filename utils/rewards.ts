@@ -17,22 +17,22 @@ export async function playPlanHaptics(plan: RewardPlan): Promise<void> {
         await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
         break;
       case 'light_double':
-        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-        await delay(40);
+        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+        await delay(45);
         await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
         break;
       case 'soft_triple':
-        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Soft);
+        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
         await delay(40);
-        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
         await delay(40);
-        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Soft);
+        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
         break;
       case 'medium_triple':
-        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-        await delay(45);
-        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-        await delay(45);
+        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+        await delay(50);
+        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+        await delay(50);
         await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
         break;
       default:
@@ -47,13 +47,23 @@ function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-/** Sound + haptics for a planned consequence. Never celebrate incorrect with juice SFX. */
+/** Layered sound + haptics. Never celebrate incorrect with juice SFX. */
 export async function playRewardFeedback(plan: RewardPlan): Promise<void> {
   const hapticPromise = playPlanHaptics(plan);
   if (plan.outcome === 'incorrect') {
     await hapticPromise;
     return;
   }
-  // Softer path still plays reward SFX (existing WAV pool); volume differential is perceptual via shorter window.
+  // Layered + loud from arm’s length; escalate with streak / party fill.
   await Promise.all([hapticPromise, playRewardSound()]);
+  if (plan.outcome === 'independent_correct') {
+    setTimeout(() => {
+      void playRewardSound();
+    }, 90);
+    if (plan.milestone != null || plan.tokenExchange || plan.edgeFireLevel >= 2) {
+      setTimeout(() => {
+        void playRewardSound();
+      }, 180);
+    }
+  }
 }
