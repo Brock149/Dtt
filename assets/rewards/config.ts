@@ -1,0 +1,82 @@
+/**
+ * Single mapping for reward visuals. Replace Lottie files under ./lottie/
+ * and update the requires below — game code imports tiers from utils/rewards.
+ */
+
+export type RewardTier = 'match' | 'streak3' | 'streak5' | 'streak10' | 'finale';
+
+export type LottieKey = 'match' | 'streak' | 'finale';
+
+/** Bundled Lottie JSON — swap files + update requires to change art. */
+export const REWARD_LOTTIE: Record<LottieKey, ReturnType<typeof require>> = {
+  // Short "Successful" clip for everyday correct + early streaks
+  match: require('./lottie/streak-stars.json'),
+  streak: require('./lottie/streak-stars.json'),
+  // Party cannons for big moments
+  finale: require('./lottie/finale-confetti.json'),
+};
+
+export type HapticLevel = 'light' | 'medium' | 'heavy' | 'success';
+
+export interface TierVisualConfig {
+  lottie: LottieKey;
+  /** Keep low for mid-range tablets (~24–64). */
+  particleCount: number;
+  durationMs: number;
+  haptic: HapticLevel;
+  badgeText: string;
+  badgeEmoji: string;
+  /** Lottie scale relative to the shorter screen edge. */
+  lottieScale: number;
+}
+
+export const TIER_VISUALS: Record<RewardTier, TierVisualConfig> = {
+  match: {
+    lottie: 'match',
+    particleCount: 28,
+    durationMs: 900,
+    haptic: 'success',
+    badgeText: 'Great job!',
+    badgeEmoji: '🌟',
+    lottieScale: 0.42,
+  },
+  streak3: {
+    lottie: 'streak',
+    particleCount: 40,
+    durationMs: 1100,
+    haptic: 'medium',
+    badgeText: '3 in a row!',
+    badgeEmoji: '🔥',
+    lottieScale: 0.5,
+  },
+  streak5: {
+    lottie: 'streak',
+    particleCount: 48,
+    durationMs: 1300,
+    haptic: 'heavy',
+    badgeText: 'On fire!',
+    badgeEmoji: '🔥',
+    lottieScale: 0.58,
+  },
+  streak10: {
+    lottie: 'finale',
+    particleCount: 56,
+    durationMs: 1600,
+    haptic: 'heavy',
+    badgeText: 'Amazing!',
+    badgeEmoji: '🎉',
+    lottieScale: 0.72,
+  },
+  finale: {
+    lottie: 'finale',
+    particleCount: 64,
+    durationMs: 2200,
+    haptic: 'heavy',
+    badgeText: 'Round complete!',
+    badgeEmoji: '🏆',
+    lottieScale: 0.8,
+  },
+};
+
+/** Streak lengths that upgrade the celebration (exact hits). */
+export const STREAK_MILESTONES = [3, 5, 10] as const;
