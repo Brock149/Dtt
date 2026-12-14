@@ -9,6 +9,7 @@ import {
   persistPendingFinalize,
   persistUnsyncedEvent,
 } from '../utils/sync';
+import { resetRewardSession } from '../utils/rewardSession';
 
 export interface ExampleCard {
   definition: CardDefinition;
@@ -404,6 +405,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     // recordEvent and finalizeSession both guard on sessionId, so nothing fires until
     // we have a real DB-backed ID. This eliminates the race where early events used a
     // local UUID that didn't exist in game_sessions and silently failed.
+    resetRewardSession();
     set({
       exampleCards,
       drawPile,
@@ -734,7 +736,8 @@ export const useGameStore = create<GameState>((set, get) => ({
     })();
   },
 
-  resetGame: () =>
+  resetGame: () => {
+    resetRewardSession();
     set({
       exampleCards: [],
       drawPile: [],
@@ -767,5 +770,6 @@ export const useGameStore = create<GameState>((set, get) => ({
       incorrectRespCount: 0,
       customDatasetId: null,
       customCards: [],
-    }),
+    });
+  },
 }));

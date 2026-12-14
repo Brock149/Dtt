@@ -3,9 +3,9 @@ import { StyleSheet, Text, View, Pressable, ScrollView, useWindowDimensions } fr
 import { useRouter } from 'expo-router';
 import { COLORS, SPACING, FONT_SIZE, BORDER_RADIUS } from '../constants/theme';
 import { useGameStore } from '../stores/gameStore';
-import { RewardCelebration } from '../components/rewards/RewardCelebration';
+import { StandardRewardOverlay } from '../components/rewards/StandardRewardOverlay';
 import { playRewardFeedback } from '../utils/rewards';
-import { useSettingsStore } from '../stores/settingsStore';
+import { makeSessionFinalePlan } from '../utils/rewardFinale';
 
 function getStars(correctFirstTry: number, total: number): number {
   const ratio = correctFirstTry / total;
@@ -23,8 +23,7 @@ export default function ResultsScreen() {
     startGame, resetGame,
   } = useGameStore();
   const [showFinale, setShowFinale] = useState(true);
-  const soundEnabled = useSettingsStore((s) => s.getSetting<boolean>('soundEnabled', true));
-  const hapticsEnabled = useSettingsStore((s) => s.getSetting<boolean>('hapticsEnabled', true));
+  const finalePlan = makeSessionFinalePlan();
 
   const deckSize = gameMode === 'infinite' ? totalCorrect + totalIncorrect : (effectiveDeckSize || numberOfPairs);
   const stars = gameMode === 'infinite'
@@ -33,7 +32,7 @@ export default function ResultsScreen() {
   const compact = screenH < 500;
 
   useEffect(() => {
-    playRewardFeedback('finale', { soundEnabled, hapticsEnabled });
+    void playRewardFeedback(finalePlan);
   }, []);
 
   const handlePlayAgain = () => {
@@ -114,7 +113,7 @@ export default function ResultsScreen() {
       </View>
     </ScrollView>
     {showFinale && (
-      <RewardCelebration tier="finale" onDismiss={() => setShowFinale(false)} />
+      <StandardRewardOverlay plan={finalePlan} onDismiss={() => setShowFinale(false)} />
     )}
     </View>
   );
