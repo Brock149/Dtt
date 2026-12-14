@@ -13,6 +13,7 @@
   "dependencies": {
     "@react-native-community/netinfo": "11.4.1",
     "@supabase/supabase-js": "^2.103.0",
+    "babel-preset-expo": "~54.0.10",
     "expo": "~54.0.33",
     "expo-av": "~16.0.8",
     "expo-constants": "~18.0.13",
