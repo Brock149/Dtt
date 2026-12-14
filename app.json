@@ -2,7 +2,7 @@
   "expo": {
     "name": "DTT Match",
     "slug": "dtt-match",
-    "version": "1.1.0",
+    "version": "1.2.2",
     "orientation": "landscape",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -16,7 +16,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.brock149.dttmatch",
-      "buildNumber": "6",
+      "buildNumber": "9",
       "requireFullScreen": true,
       "infoPlist": {
         "UISupportedInterfaceOrientations": [
@@ -36,7 +36,8 @@
         "backgroundColor": "#FFF3E0"
       },
       "edgeToEdgeEnabled": true,
-      "package": "com.brock149.dttmatch"
+      "package": "com.brock149.dttmatch",
+      "versionCode": 9
     },
     "web": {
       "favicon": "./assets/favicon.png",
