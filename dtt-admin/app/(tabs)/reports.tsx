@@ -7,6 +7,7 @@ import {
   StyleSheet,
   TouchableOpacity,
   ActivityIndicator,
+  Alert,
   useWindowDimensions,
 } from 'react-native';
 import Svg, { Path, Line, Text as SvgText, Circle, G } from 'react-native-svg';
@@ -17,6 +18,9 @@ import {
   SessionSeriesItem,
   CardAccuracyItem,
 } from '../../stores/adminStore';
+import { exportReportPdf } from '../../utils/reportPdf';
+
+const SIZE_COLORS = ['#1E293B', '#2563EB', '#D97706', '#059669', '#7C3AED', '#DB2777', '#0891B2'];
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -71,6 +75,7 @@ function LineChart({
   yMin = 0,
   formatY = (v: number) => `${v}`,
   gridCount = 5,
+  xLabels,
 }: {
   series: ChartSeries[];
   chartWidth: number;
@@ -78,6 +83,7 @@ function LineChart({
   yMin?: number;
   formatY?: (v: number) => string;
   gridCount?: number;
+  xLabels?: { x: number; label: string }[];
 }) {
   const innerW = chartWidth - M.left - M.right;
   const innerH = CHART_H - M.top - M.bottom;
@@ -103,10 +109,13 @@ function LineChart({
 
   const firstSeries = series.find((s) => s.points.length > 0);
   const pts0 = firstSeries?.points ?? [];
-  const n = pts0.length;
+  const axisLabels = xLabels && xLabels.length > 0
+    ? xLabels
+    : pts0.map((p, i) => ({ x: p.x, label: p.label ?? `S${i + 1}` }));
+  const n = axisLabels.length;
   const labelIdxs =
     n <= 5
-      ? pts0.map((_, i) => i)
+      ? axisLabels.map((_, i) => i)
       : [0, Math.floor(n / 4), Math.floor(n / 2), Math.floor((3 * n) / 4), n - 1];
 
   return (
@@ -164,13 +173,13 @@ function LineChart({
         {labelIdxs.map((i) => (
           <SvgText
             key={i}
-            x={xScale(pts0[i]?.x ?? i)}
+            x={xScale(axisLabels[i]?.x ?? i)}
             y={innerH + 14}
             textAnchor="middle"
             fontSize={9}
             fill="#64748B"
           >
-            {pts0[i]?.label ?? `S${i + 1}`}
+            {axisLabels[i]?.label ?? ''}
           </SvgText>
         ))}
       </G>
@@ -263,7 +272,7 @@ const T = StyleSheet.create({
 // ─── Session Log Row ──────────────────────────────────────────────────────────
 
 function SessionLogRow({ s, idx }: { s: SessionSeriesItem; idx: number }) {
-  const modLabel = `${s.num_pairs}p${s.messy ? ' M' : ''}${s.shuffle_mode ? ' Sh' : ''}`;
+  const modLabel = `${s.num_pairs} cards${s.messy ? ' · messy' : ''}`;
   return (
     <View style={[T.row, idx % 2 === 1 && T.alt]}>
       <Text style={[T.cell, { flex: 2, fontSize: 10 }]}>{fmtDate(s.started_at)}</Text>
@@ -285,18 +294,24 @@ export default function ReportsScreen() {
   const { profile } = useAuthStore();
   const {
     clients,
+    presets,
     fetchClients,
+    fetchPresets,
     clientReport,
     sessionSeries,
     cardAccuracy,
     arrayBreakdown,
     messyBreakdown,
+    missTries,
     fetchClientReport,
     loadingReport,
+    presetFilterReady,
   } = useAdminStore();
 
   const [selectedClient, setSelectedClient] = useState<ClientProfile | null>(null);
   const [days, setDays] = useState(30);
+  const [presetId, setPresetId] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const { width } = useWindowDimensions();
   const chartWidth = width - 32;
@@ -304,25 +319,38 @@ export default function ReportsScreen() {
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
     if (profile?.id) await fetchClients(profile.id);
-    if (selectedClient) await fetchClientReport(selectedClient.id, days);
+    if (selectedClient) await fetchClientReport(selectedClient.id, days, presetId);
     setRefreshing(false);
-  }, [profile?.id, selectedClient?.id, days]);
+  }, [profile?.id, selectedClient?.id, days, presetId]);
 
   useEffect(() => {
     if (profile?.id) fetchClients(profile.id);
   }, [profile?.id]);
 
   useEffect(() => {
-    if (selectedClient) fetchClientReport(selectedClient.id, days);
-  }, [selectedClient?.id, days]);
+    setPresetId(null);
+    if (selectedClient) fetchPresets(selectedClient.id);
+  }, [selectedClient?.id]);
+
+  useEffect(() => {
+    if (selectedClient) fetchClientReport(selectedClient.id, days, presetFilterReady ? presetId : null);
+  }, [selectedClient?.id, days, presetId, presetFilterReady]);
 
   const report = clientReport;
 
-  // Chart data: accuracy series
-  const accPoints: ChartPoint[] = sessionSeries.map((s, i) => ({
+  const programName = presetId
+    ? (presets.find((p) => p.id === presetId)?.name ?? 'Preset')
+    : 'Everything';
+  const arraySizes = [...new Set(sessionSeries.map((s) => s.num_pairs))].sort((a, b) => a - b);
+  const xLabels = sessionSeries.map((s, i) => ({
     x: i,
-    y: s.accuracy,
     label: fmtDateShort(s.started_at),
+  }));
+  const accuracySeries: ChartSeries[] = arraySizes.map((size, colorIndex) => ({
+    color: SIZE_COLORS[colorIndex % SIZE_COLORS.length],
+    points: sessionSeries.flatMap((s, i) =>
+      s.num_pairs === size ? [{ x: i, y: s.accuracy, label: fmtDateShort(s.started_at) }] : [],
+    ),
   }));
 
   // Chart data: response times (seconds)
@@ -357,9 +385,14 @@ export default function ReportsScreen() {
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}
     >
       {/* ── Client selector ──────────────────────────────────── */}
-      <View style={styles.controlRow}>
+      <View style={styles.controlBlock}>
         <Text style={styles.controlLabel}>CLIENT</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1 }}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={{ width: chartWidth, flexGrow: 0 }}
+          contentContainerStyle={styles.chipRow}
+        >
           {clients.map((c) => (
             <TouchableOpacity
               key={c.id}
@@ -377,22 +410,56 @@ export default function ReportsScreen() {
         </ScrollView>
       </View>
 
-      {/* ── Period selector ──────────────────────────────────── */}
+      {/* ── Period and program ───────────────────────────────── */}
       {selectedClient && (
-        <View style={styles.controlRow}>
+        <View style={styles.controlBlock}>
           <Text style={styles.controlLabel}>PERIOD</Text>
-          {DAY_OPTIONS.map((d) => (
-            <TouchableOpacity
-              key={d}
-              style={[styles.tab, days === d && styles.tabActive]}
-              onPress={() => setDays(d)}
-            >
-              <Text style={[styles.tabText, days === d && styles.tabTextActive]}>
-                {d}d
-              </Text>
-            </TouchableOpacity>
-          ))}
+          <View style={styles.chipRow}>
+            {DAY_OPTIONS.map((d) => (
+              <TouchableOpacity
+                key={d}
+                style={[styles.tab, days === d && styles.tabActive]}
+                onPress={() => setDays(d)}
+              >
+                <Text style={[styles.tabText, days === d && styles.tabTextActive]}>
+                  {d}d
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
         </View>
+      )}
+
+      {selectedClient && presetFilterReady && (
+        <View style={styles.controlBlock}>
+          <Text style={styles.controlLabel}>PROGRAM</Text>
+          <View style={styles.chipRow}>
+            <TouchableOpacity
+              style={[styles.tab, presetId === null && styles.tabActive]}
+              onPress={() => setPresetId(null)}
+            >
+              <Text style={[styles.tabText, presetId === null && styles.tabTextActive]}>Everything</Text>
+            </TouchableOpacity>
+            {presets.map((p) => (
+              <TouchableOpacity
+                key={p.id}
+                style={[styles.tab, presetId === p.id && styles.tabActive]}
+                onPress={() => setPresetId(p.id)}
+              >
+                <Text style={[styles.tabText, presetId === p.id && styles.tabTextActive]}>{p.name}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+          <Text style={styles.tableNote}>
+            Everything mixes every program. Pick one preset to keep home and clinic apart. Inside a preset, each array size is its own line.
+          </Text>
+        </View>
+      )}
+
+      {selectedClient && !presetFilterReady && (
+        <Text style={styles.tableNote}>
+          Preset filter is waiting on the database update in supabase/migrations/018_report_by_preset.sql. Array size is still drawn as separate lines.
+        </Text>
       )}
 
       {!selectedClient && clients.length > 0 && (
@@ -409,9 +476,38 @@ export default function ReportsScreen() {
           <View style={styles.reportHeader}>
             <Text style={styles.reportTitle}>CLINICAL DATA REPORT</Text>
             <Text style={styles.reportMeta}>Client: {selectedClient.name}</Text>
+            <Text style={styles.reportMeta}>Program: {presetFilterReady ? programName : 'Everything'}</Text>
             <Text style={styles.reportMeta}>
               Period: Last {days} days{'\u2003'}|{'\u2003'}Generated: {generatedAt}
             </Text>
+            {report && report.sessions > 0 && (
+              <TouchableOpacity
+                style={styles.exportBtn}
+                onPress={async () => {
+                  setExporting(true);
+                  const { error } = await exportReportPdf({
+                    clientName: selectedClient.name,
+                    programName: presetFilterReady ? programName : 'Everything',
+                    days,
+                    generatedAt,
+                    report,
+                    series: sessionSeries,
+                    arrayBreakdown,
+                    messyBreakdown,
+                    cards: cardAccuracy,
+                  });
+                  setExporting(false);
+                  if (error) Alert.alert('Export failed', error);
+                }}
+                disabled={exporting}
+              >
+                {exporting ? (
+                  <ActivityIndicator color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.exportBtnText}>Export this view</Text>
+                )}
+              </TouchableOpacity>
+            )}
             <Text style={styles.reportNote}>
               Accuracy definition (ABA DTT standard): correct on the first press only. A card
               is scored as incorrect if any retry was required, even if the correct match was
@@ -461,19 +557,63 @@ export default function ReportsScreen() {
               </Section>
 
               {/* ── 2. Accuracy trend ────────────────────────────── */}
-              <Section title="2. Accuracy Over Time (%) — chronological by session">
-                {accPoints.length < 2 ? (
+              <Section title="Wrong presses by try">
+                {!missTries ? (
                   <Text style={chartStyles.noData}>
-                    Need at least 2 sessions to plot trend.
+                    Later misses will show here after supabase/migrations/019_miss_tries.sql is run.
                   </Text>
                 ) : (
-                  <LineChart
-                    series={[{ points: accPoints, color: '#1E293B' }]}
-                    chartWidth={chartWidth}
-                    yMax={100}
-                    yMin={0}
-                    formatY={(v) => `${v}%`}
-                  />
+                  <>
+                    <Text style={styles.tableNote}>
+                      A 1st miss is the first wrong drop or tap on that card. A 2nd miss is wrong again after choices were removed. A 3rd miss is wrong once more.
+                    </Text>
+                    <View style={T.table}>
+                      <View style={[T.row, T.head]}>
+                        <Text style={T.cellHead}>1st miss</Text>
+                        <Text style={T.cellHead}>2nd miss</Text>
+                        <Text style={T.cellHead}>3rd miss</Text>
+                        <Text style={T.cellHead}>4th+</Text>
+                      </View>
+                      <View style={T.row}>
+                        <Text style={[T.cell, T.cellBold]}>{missTries.try1}</Text>
+                        <Text style={[T.cell, T.cellBold]}>{missTries.try2}</Text>
+                        <Text style={[T.cell, T.cellBold]}>{missTries.try3}</Text>
+                        <Text style={[T.cell, T.cellBold]}>{missTries.try4plus}</Text>
+                      </View>
+                    </View>
+                    {missTries.byCard.filter((c) => c.try2 + c.try3 + c.try4plus > 0).map((c, i) => (
+                      <Text key={`${c.card_label}-${i}`} style={styles.tableNote}>
+                        {c.card_label}: 1st {c.try1}, 2nd {c.try2}, 3rd {c.try3}{c.try4plus ? `, later ${c.try4plus}` : ''}
+                      </Text>
+                    ))}
+                  </>
+                )}
+              </Section>
+
+              <Section title="2. Accuracy by array size — each color is one board size">
+                {accuracySeries.every((s) => s.points.length === 0) ? (
+                  <Text style={chartStyles.noData}>
+                    Need a finished session to plot.
+                  </Text>
+                ) : (
+                  <>
+                    <View style={styles.legendRow}>
+                      {arraySizes.map((size, i) => (
+                        <View key={size} style={styles.legendItem}>
+                          <View style={[styles.legendSwatch, { backgroundColor: SIZE_COLORS[i % SIZE_COLORS.length] }]} />
+                          <Text style={styles.legendLabel}>{size} cards</Text>
+                        </View>
+                      ))}
+                    </View>
+                    <LineChart
+                      series={accuracySeries}
+                      xLabels={xLabels}
+                      chartWidth={chartWidth}
+                      yMax={100}
+                      yMin={0}
+                      formatY={(v) => `${v}%`}
+                    />
+                  </>
                 )}
               </Section>
 
@@ -496,6 +636,7 @@ export default function ReportsScreen() {
                         { points: correctRespPts, color: '#1E293B' },
                         { points: incorrectRespPts, color: '#94A3B8', dashed: true },
                       ]}
+                      xLabels={xLabels}
                       chartWidth={chartWidth}
                       yMax={Math.ceil(maxResp * 1.1) || 5}
                       yMin={0}
@@ -506,13 +647,13 @@ export default function ReportsScreen() {
               </Section>
 
               {/* ── 4. Array size breakdown ──────────────────────── */}
-              <Section title="4. Breakdown by Array Size (# stimulus pairs)">
+              <Section title="4. Array size inside this program">
                 {arrayBreakdown.length === 0 ? (
                   <Text style={chartStyles.noData}>No breakdown data available.</Text>
                 ) : (
                   <View style={T.table}>
                     <View style={[T.row, T.head]}>
-                      <Text style={T.cellHead}>Pairs</Text>
+                      <Text style={T.cellHead}>Cards</Text>
                       <Text style={T.cellHead}>N sessions</Text>
                       <Text style={T.cellHead}>Accuracy%</Text>
                       <Text style={T.cellHead}>Avg Resp</Text>
@@ -668,12 +809,23 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#FFFFFF' },
   content: { padding: 16, gap: 20, paddingBottom: 64 },
 
+  controlBlock: { gap: 6, maxWidth: '100%' },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, maxWidth: '100%' },
   controlRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     flexWrap: 'wrap',
   },
+  exportBtn: {
+    marginTop: 8,
+    alignSelf: 'flex-start',
+    backgroundColor: '#1E293B',
+    borderRadius: 4,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+  },
+  exportBtnText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
   controlLabel: {
     fontSize: 10,
     fontWeight: '700',
@@ -719,12 +871,15 @@ const styles = StyleSheet.create({
 
   legendRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: 6,
     marginBottom: 2,
+    maxWidth: '100%',
   },
+  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4, marginRight: 8 },
   legendSwatch: { width: 10, height: 10, borderRadius: 5 },
-  legendLabel: { fontSize: 10, color: '#64748B', marginRight: 10 },
+  legendLabel: { fontSize: 10, color: '#64748B' },
 
   tableNote: {
     fontSize: 10,
