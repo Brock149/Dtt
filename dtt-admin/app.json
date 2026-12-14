@@ -2,7 +2,7 @@
   "expo": {
     "name": "DTT Admin",
     "slug": "dtt-admin",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -16,7 +16,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.brock149.dttadmin",
-      "buildNumber": "1",
+      "buildNumber": "2",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }
@@ -27,7 +27,8 @@
         "backgroundColor": "#EFF6FF"
       },
       "edgeToEdgeEnabled": true,
-      "package": "com.brock149.dttadmin"
+      "package": "com.brock149.dttadmin",
+      "versionCode": 2
     },
     "web": {
       "favicon": "./assets/favicon.png",

@@ -10,6 +10,7 @@ import {
   Platform,
   ScrollView,
   Alert,
+  useWindowDimensions,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useAuthStore } from '../../stores/authStore';
@@ -25,6 +26,7 @@ export default function RegisterScreen() {
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [role, setRole] = useState<Role>('therapist');
+  const { width } = useWindowDimensions();
 
   const handleRegister = async () => {
     if (!name.trim() || !email.trim() || !password) {
@@ -54,10 +56,15 @@ export default function RegisterScreen() {
 
   return (
     <KeyboardAvoidingView
-      style={styles.flex}
+      style={[styles.flex, { width }]}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
-      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.container}
+        keyboardShouldPersistTaps="handled"
+        showsHorizontalScrollIndicator={false}
+      >
         <TouchableOpacity style={styles.back} onPress={() => router.back()}>
           <Text style={styles.backText}>← Back to sign in</Text>
         </TouchableOpacity>
@@ -155,8 +162,9 @@ export default function RegisterScreen() {
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1, backgroundColor: colors.background },
-  container: { flexGrow: 1, padding: spacing.lg, paddingVertical: spacing.xl },
+  flex: { flex: 1, width: '100%', backgroundColor: colors.background, overflow: 'hidden' },
+  scroll: { flex: 1, width: '100%' },
+  container: { flexGrow: 1, width: '100%', maxWidth: '100%', padding: spacing.lg, paddingVertical: spacing.xl },
   back: { marginBottom: spacing.md },
   backText: { ...typography.bodyMed, color: colors.primary },
   header: { marginBottom: spacing.xl },
@@ -180,9 +188,10 @@ const styles = StyleSheet.create({
     color: colors.text,
     backgroundColor: colors.surfaceAlt,
   },
-  roleRow: { flexDirection: 'row', gap: spacing.sm },
+  roleRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, maxWidth: '100%' },
   roleChip: {
-    flex: 1,
+    flexGrow: 1,
+    flexBasis: 140,
     padding: spacing.sm,
     borderRadius: radius.md,
     borderWidth: 1.5,
@@ -190,7 +199,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   roleChipActive: { borderColor: colors.primary, backgroundColor: colors.primaryLight },
-  roleChipText: { ...typography.bodyMed, color: colors.textMuted },
+  roleChipText: { ...typography.bodyMed, color: colors.textMuted, textAlign: 'center' },
   roleChipTextActive: { color: colors.primary },
   button: {
     backgroundColor: colors.primary,

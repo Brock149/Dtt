@@ -3,6 +3,7 @@ import {
   View,
   Text,
   FlatList,
+  TextInput,
   TouchableOpacity,
   StyleSheet,
   ActivityIndicator,
@@ -21,6 +22,10 @@ export default function ClientsScreen() {
   const { profile } = useAuthStore();
   const { clients, loadingClients, fetchClients, createClient, selectClient } = useAdminStore();
   const [modalVisible, setModalVisible] = useState(false);
+  const [query, setQuery] = useState('');
+  const filtered = clients.filter((c) =>
+    c.name.toLowerCase().includes(query.trim().toLowerCase()),
+  );
 
   const load = useCallback(() => {
     if (profile?.id) fetchClients(profile.id);
@@ -37,13 +42,13 @@ export default function ClientsScreen() {
       setModalVisible(false);
       load();
       selectClient(data);
-      router.push(`/clients/${data.id}`);
+      router.push(`/clients/configure/${data.id}`);
     }
   };
 
   const handleSelect = (client: typeof clients[0]) => {
     selectClient(client);
-    router.push(`/clients/${client.id}`);
+    router.push(`/clients/configure/${client.id}`);
   };
 
   if (loadingClients && clients.length === 0) {
@@ -74,8 +79,19 @@ export default function ClientsScreen() {
         </View>
       </View>
 
+      {clients.length > 0 && (
+        <TextInput
+          value={query}
+          onChangeText={setQuery}
+          placeholder="Search clients"
+          placeholderTextColor={colors.textMuted}
+          autoCorrect={false}
+          style={styles.search}
+        />
+      )}
+
       <FlatList
-        data={clients}
+        data={filtered}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.list}
         refreshControl={
@@ -86,19 +102,24 @@ export default function ClientsScreen() {
         )}
         ListEmptyComponent={
           <View style={styles.empty}>
-            <Text style={styles.emptyIcon}>👶</Text>
-            <Text style={styles.emptyTitle}>No clients yet</Text>
-            <Text style={styles.emptyBody}>
-              Tap the button below to add your first client.{'\n'}
-              Each client gets their own profile, session history, and game settings.
+            <Text style={styles.emptyIcon}>{query.trim() ? '🔍' : '👶'}</Text>
+            <Text style={styles.emptyTitle}>
+              {query.trim() ? 'No matching clients' : 'No clients yet'}
             </Text>
-            <TouchableOpacity
-              style={styles.emptyBtn}
-              onPress={() => setModalVisible(true)}
-              activeOpacity={0.8}
-            >
-              <Text style={styles.emptyBtnText}>+ Add Your First Client</Text>
-            </TouchableOpacity>
+            <Text style={styles.emptyBody}>
+              {query.trim()
+                ? `Nothing matches "${query.trim()}".`
+                : 'Tap the button below to add your first client.\nEach client gets their own profile, session history, and game settings.'}
+            </Text>
+            {!query.trim() && (
+              <TouchableOpacity
+                style={styles.emptyBtn}
+                onPress={() => setModalVisible(true)}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.emptyBtnText}>+ Add Your First Client</Text>
+              </TouchableOpacity>
+            )}
           </View>
         }
       />
@@ -134,10 +155,23 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
     paddingHorizontal: spacing.lg,
   },
-  summaryItem: { flex: 1, alignItems: 'center' },
+  summaryItem: { flex: 1, minWidth: 0, alignItems: 'center' },
   summaryNum: { ...typography.h2, color: colors.primary },
-  summaryLabel: { ...typography.caption },
+  summaryLabel: { ...typography.caption, textAlign: 'center' },
   divider: { width: 1, backgroundColor: colors.border, marginVertical: spacing.xs },
+  search: {
+    marginHorizontal: spacing.md,
+    marginTop: spacing.md,
+    marginBottom: 0,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    color: colors.text,
+    fontSize: 16,
+  },
   list: { padding: spacing.md, gap: spacing.sm, paddingBottom: 100, flexGrow: 1 },
   empty: {
     flex: 1,

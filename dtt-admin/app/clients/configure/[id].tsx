@@ -15,14 +15,32 @@ import {
   useAdminStore,
   DEFAULT_CLIENT_SETTINGS,
   ClientSettings,
+  Dataset,
   Preset,
 } from '../../../stores/adminStore';
 import { useAuthStore } from '../../../stores/authStore';
 import { colors, spacing, radius, typography, shadow } from '../../../constants/theme';
 
 const PAIR_OPTIONS       = [2, 3, 4, 5, 6, 8, 10] as const;
-const CARDS_LEFT_OPTIONS = [1, 2, 3] as const;
+const CARDS_LEFT_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 const INFINITE_GOALS     = [5, 10, 15, 20, 25, 30] as const;
+
+function maxAllowedPairs(cardCount: number): number {
+  const allowed = PAIR_OPTIONS.filter((n) => n <= cardCount);
+  return allowed.length > 0 ? allowed[allowed.length - 1] : PAIR_OPTIONS[0];
+}
+
+function clampPairs(
+  settings: ClientSettings,
+  datasets: { id: string; card_count?: number }[],
+): ClientSettings {
+  if (!settings.dataset_id) return settings;
+  const count = datasets.find((d) => d.id === settings.dataset_id)?.card_count;
+  if (count == null) return settings;
+  const max = maxAllowedPairs(count);
+  if (settings.num_pairs <= max && count >= 2) return settings;
+  return { ...settings, num_pairs: max };
+}
 
 type Mode = 'list' | 'create' | 'edit';
 
@@ -34,7 +52,7 @@ function SettingsForm({
   onChange,
 }: {
   settings: ClientSettings;
-  datasets: ReturnType<typeof useAdminStore>['datasets'];
+  datasets: Dataset[];
   onChange: <K extends keyof ClientSettings>(key: K, value: ClientSettings[K]) => void;
 }) {
   const selectedCardCount = settings.dataset_id
@@ -44,9 +62,9 @@ function SettingsForm({
   const handleSelectDataset = (id: string | null) => {
     onChange('dataset_id', id);
     if (id) {
-      const ds = datasets.find((d) => d.id === id);
-      const max = ds?.card_count ?? 10;
-      if (settings.num_pairs > max) onChange('num_pairs', max as ClientSettings['num_pairs']);
+      const count = datasets.find((d) => d.id === id)?.card_count ?? 10;
+      const max = maxAllowedPairs(count);
+      if (settings.num_pairs > max) onChange('num_pairs', max);
     }
   };
 
@@ -119,20 +137,38 @@ function SettingsForm({
       {/* Cards left */}
       <View style={fs.section}>
         <Text style={fs.label}>Cards Left After Incorrect</Text>
-        <Text style={fs.hint}>How many choices stay visible after a wrong answer. Recommended: 1.</Text>
+        <Text style={fs.hint}>
+          How many choices stay up after the first wrong answer. 1 leaves only the correct card. A higher number leaves more wrong choices. If the board is smaller than the number, every card stays.
+        </Text>
         <View style={fs.chips}>
           {CARDS_LEFT_OPTIONS.map((n) => (
             <TouchableOpacity
               key={n}
-              style={[fs.chip, fs.chipWide, settings.cards_left_after_incorrect === n && fs.chipOn]}
+              style={[fs.chip, settings.cards_left_after_incorrect === n && fs.chipOn]}
               onPress={() => onChange('cards_left_after_incorrect', n)}
               activeOpacity={0.7}
             >
               <Text style={[fs.chipText, settings.cards_left_after_incorrect === n && fs.chipTextOn]}>
-                {n === 1 ? '1 (Recommended)' : String(n)}
+                {n}
               </Text>
             </TouchableOpacity>
           ))}
+        </View>
+      </View>
+
+      <View style={fs.section}>
+        <View style={fs.switchRow}>
+          <View style={fs.switchCopy}>
+            <Text style={fs.switchLabel}>Step down after another miss</Text>
+            <Text style={fs.hint}>
+              The first miss uses the number above. Each later miss on that same card removes one more choice, until only the correct card is left.
+            </Text>
+          </View>
+          <Switch
+            value={settings.step_down_on_repeat_miss !== false}
+            onValueChange={(v) => onChange('step_down_on_repeat_miss', v)}
+            trackColor={{ true: colors.primary, false: colors.border }}
+          />
         </View>
       </View>
 
@@ -172,7 +208,7 @@ function SettingsForm({
       {/* Messy */}
       <View style={fs.section}>
         <View style={fs.switchRow}>
-          <View>
+          <View style={fs.switchCopy}>
             <Text style={fs.switchLabel}>Messy Mode</Text>
             <Text style={fs.hint}>Cards appear rotated or tilted</Text>
           </View>
@@ -190,7 +226,7 @@ function SettingsForm({
               ['messy_tilt', 'Slight tilt (15–30°)'],
             ] as [keyof ClientSettings, string][]).map(([key, label]) => (
               <View key={key} style={fs.switchRow}>
-                <Text style={fs.subLabel}>{label}</Text>
+                <Text style={[fs.subLabel, fs.switchCopy]}>{label}</Text>
                 <Switch
                   value={settings[key] as boolean}
                   onValueChange={(v) => onChange(key, v)}
@@ -205,7 +241,7 @@ function SettingsForm({
       {/* Shuffle */}
       <View style={fs.section}>
         <View style={fs.switchRow}>
-          <View>
+          <View style={fs.switchCopy}>
             <Text style={fs.switchLabel}>Shuffle Cards</Text>
             <Text style={fs.hint}>Randomize card order each session</Text>
           </View>
@@ -279,7 +315,7 @@ export default function ConfigureScreen() {
   const openEdit = (preset: Preset) => {
     setEditingPreset(preset);
     setPresetName(preset.name);
-    setSettings({ ...DEFAULT_CLIENT_SETTINGS, ...preset.config });
+    setSettings(clampPairs({ ...DEFAULT_CLIENT_SETTINGS, ...preset.config }, datasets));
     setMode('edit');
   };
 
@@ -288,13 +324,15 @@ export default function ConfigureScreen() {
       Alert.alert('Name required', 'Please give this preset a name.');
       return;
     }
+    const next = clampPairs(settings, datasets);
+    setSettings(next);
     setSaving(true);
     let result: { error: string | null };
     if (mode === 'create') {
-      const { error } = await createPreset(id, presetName.trim(), settings);
+      const { error } = await createPreset(id, presetName.trim(), next);
       result = { error };
     } else {
-      result = await updatePreset(editingPreset!.id, presetName.trim(), settings);
+      result = await updatePreset(editingPreset!.id, presetName.trim(), next);
     }
     setSaving(false);
     if (result.error) {
@@ -343,7 +381,7 @@ export default function ConfigureScreen() {
             <Text style={styles.backLink}>← Back to Presets</Text>
           </TouchableOpacity>
           <Text style={styles.formTitle}>
-            {mode === 'create' ? `New ${isParent ? 'Parent' : 'Clinic'} Preset` : `Edit: ${editingPreset?.name}`}
+            {mode === 'create' ? `New ${isParent ? 'Home' : 'Clinic'} Preset` : `Edit: ${editingPreset?.name}`}
           </Text>
         </View>
 
@@ -354,7 +392,7 @@ export default function ConfigureScreen() {
             style={styles.nameInput}
             value={presetName}
             onChangeText={setPresetName}
-            placeholder={isParent ? 'e.g. Home — Easy' : 'e.g. Clinic In-Session'}
+            placeholder={isParent ? 'e.g. Home — Easy' : 'e.g. Clinic session'}
             placeholderTextColor={colors.textMuted}
             maxLength={60}
             returnKeyType="done"
@@ -386,9 +424,14 @@ export default function ConfigureScreen() {
 
   // ── List mode ────────────────────────────────────────────
 
-  const myPresets    = presets.filter((p) => p.created_by_role === myRole);
-  const otherPresets = presets.filter((p) => p.created_by_role !== myRole);
-  const otherLabel   = isParent ? 'Clinic Presets' : 'Parent Presets';
+  // A therapist who created the child is stored as the handler. Older saves
+  // tagged those presets "parent" even though this account is the clinic.
+  const ownsAsClinic = !isParent && !!client?.handler_id && client.handler_id === profile?.id;
+  const filedRole = (role: Preset['created_by_role']) =>
+    ownsAsClinic && role === 'parent' ? 'clinic' : role;
+  const myPresets    = presets.filter((p) => filedRole(p.created_by_role) === myRole);
+  const otherPresets = presets.filter((p) => filedRole(p.created_by_role) !== myRole);
+  const otherLabel   = isParent ? 'Clinic presets' : 'Home presets';
 
   if (loadingPresets) {
     return (
@@ -401,12 +444,14 @@ export default function ConfigureScreen() {
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       <Text style={styles.screenHint}>
-        One preset is active at a time. Both parent and clinic can switch which one is active.
+        {isParent
+          ? 'Home presets are the program you run at home. Clinic presets come from the organization. Play uses the one marked Active.'
+          : 'Clinic presets are this organization\'s program. Home presets belong to the parent. Play uses the one marked Active.'}
       </Text>
 
       {/* My presets */}
       <View style={styles.groupHeader}>
-        <Text style={styles.groupTitle}>{isParent ? '🏠 My Presets' : '🏥 Clinic Presets'}</Text>
+        <Text style={styles.groupTitle}>{isParent ? 'Home presets' : 'Clinic presets'}</Text>
         <TouchableOpacity style={styles.newBtn} onPress={openCreate} activeOpacity={0.8}>
           <Text style={styles.newBtnText}>+ New</Text>
         </TouchableOpacity>
@@ -435,7 +480,7 @@ export default function ConfigureScreen() {
       {otherPresets.length > 0 && (
         <>
           <View style={[styles.groupHeader, { marginTop: spacing.lg }]}>
-            <Text style={styles.groupTitle}>{isParent ? '🏥' : '🏠'} {otherLabel}</Text>
+            <Text style={styles.groupTitle}>{otherLabel}</Text>
           </View>
           {otherPresets.map((preset) => (
             <PresetCard
@@ -544,7 +589,7 @@ const styles = StyleSheet.create({
   screenHint: { ...typography.caption, color: colors.textMuted, lineHeight: 18 },
 
   groupHeader: { flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'space-between' as const },
-  groupTitle:  { fontSize: 15, fontWeight: '800' as const, color: colors.text },
+  groupTitle:  { flex: 1, minWidth: 0, fontSize: 15, fontWeight: '800' as const, color: colors.text },
   newBtn: {
     backgroundColor: colors.primary,
     paddingHorizontal: spacing.sm + 2,
@@ -606,7 +651,7 @@ const card = StyleSheet.create({
   },
   containerActive: { borderColor: colors.primary },
   row:    { flexDirection: 'row' as const, alignItems: 'center' as const, gap: spacing.sm },
-  info:   { flex: 1, gap: 3 },
+  info:   { flex: 1, minWidth: 0, gap: 3 },
   nameRow: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: spacing.xs, flexWrap: 'wrap' as const },
   name:   { fontSize: 14, fontWeight: '800' as const, color: colors.text, flexShrink: 1 },
   activeBadge: {
@@ -687,7 +732,8 @@ const fs = StyleSheet.create({
   datasetName:    { ...typography.bodyMed, color: colors.textMuted },
   datasetNameOn:  { color: colors.primary },
   datasetCount:   { ...typography.caption, color: colors.textMuted },
-  switchRow:   { flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'space-between' as const },
+  switchRow:   { flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'space-between' as const, gap: spacing.sm },
+  switchCopy:  { flex: 1, minWidth: 0 },
   switchLabel: { ...typography.bodyMed },
   subLabel:    { ...typography.body, color: colors.textMuted },
   subToggles:  { gap: spacing.sm, paddingTop: spacing.sm, borderTopWidth: 1, borderTopColor: colors.border },

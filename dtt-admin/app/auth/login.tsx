@@ -10,6 +10,7 @@ import {
   Platform,
   ScrollView,
   Alert,
+  useWindowDimensions,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useAuthStore } from '../../stores/authStore';
@@ -20,6 +21,7 @@ export default function LoginScreen() {
   const { signIn, loading } = useAuthStore();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const { width } = useWindowDimensions();
 
   const handleLogin = async () => {
     if (!email.trim() || !password) {
@@ -32,10 +34,15 @@ export default function LoginScreen() {
 
   return (
     <KeyboardAvoidingView
-      style={styles.flex}
+      style={[styles.flex, { width }]}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
-      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.container}
+        keyboardShouldPersistTaps="handled"
+        showsHorizontalScrollIndicator={false}
+      >
         <View style={styles.header}>
           <View style={styles.logoBox}>
             <Text style={styles.logoText}>DTT</Text>
@@ -99,9 +106,12 @@ export default function LoginScreen() {
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1, backgroundColor: colors.background },
+  flex: { flex: 1, width: '100%', backgroundColor: colors.background, overflow: 'hidden' },
+  scroll: { flex: 1, width: '100%' },
   container: {
     flexGrow: 1,
+    width: '100%',
+    maxWidth: '100%',
     justifyContent: 'center',
     padding: spacing.lg,
     paddingVertical: spacing.xxl,
@@ -147,7 +157,13 @@ const styles = StyleSheet.create({
   },
   buttonDisabled: { opacity: 0.6 },
   buttonText: { color: colors.white, fontSize: 16, fontWeight: '600' },
-  footer: { flexDirection: 'row', justifyContent: 'center', marginTop: spacing.lg },
-  footerText: { ...typography.body, color: colors.textMuted },
+  footer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    maxWidth: '100%',
+    marginTop: spacing.lg,
+  },
+  footerText: { ...typography.body, color: colors.textMuted, flexShrink: 1 },
   link: { ...typography.bodyMed, color: colors.primary },
 });

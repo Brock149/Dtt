@@ -219,9 +219,9 @@ const styles = StyleSheet.create({
   },
   cardTitle: { ...typography.h3, marginBottom: spacing.xs },
   cardDesc: { ...typography.body, color: colors.textMuted, lineHeight: 22 },
-  infoRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  infoLabel: { ...typography.caption },
-  infoValue: { ...typography.bodyMed },
+  infoRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
+  infoLabel: { ...typography.caption, flexShrink: 0 },
+  infoValue: { ...typography.bodyMed, flexShrink: 1, textAlign: 'right' },
   badge: {
     backgroundColor: colors.primaryLight,
     paddingHorizontal: spacing.sm,

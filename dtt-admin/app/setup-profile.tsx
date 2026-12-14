@@ -16,6 +16,7 @@ import {
   ScrollView,
   KeyboardAvoidingView,
   Platform,
+  useWindowDimensions,
 } from 'react-native';
 import { useAuthStore } from '../stores/authStore';
 import { colors, spacing, radius, typography, shadow } from '../constants/theme';
@@ -27,6 +28,7 @@ export default function SetupProfileScreen() {
   const [name, setName] = useState('');
   const [role, setRole] = useState<Role>('parent');
   const [saving, setSaving] = useState(false);
+  const { width } = useWindowDimensions();
 
   const handleSave = async () => {
     if (!name.trim()) {
@@ -43,10 +45,15 @@ export default function SetupProfileScreen() {
 
   return (
     <KeyboardAvoidingView
-      style={styles.flex}
+      style={[styles.flex, { width }]}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
-      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.container}
+        keyboardShouldPersistTaps="handled"
+        showsHorizontalScrollIndicator={false}
+      >
         {/* Header */}
         <View style={styles.header}>
           <View style={styles.logoBox}>
@@ -124,9 +131,12 @@ export default function SetupProfileScreen() {
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1, backgroundColor: colors.background },
+  flex: { flex: 1, width: '100%', backgroundColor: colors.background, overflow: 'hidden' },
+  scroll: { flex: 1, width: '100%' },
   container: {
     flexGrow: 1,
+    width: '100%',
+    maxWidth: '100%',
     padding: spacing.lg,
     paddingVertical: spacing.xxl,
     gap: spacing.xl,

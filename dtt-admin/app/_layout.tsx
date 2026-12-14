@@ -57,7 +57,7 @@ export default function RootLayout() {
         />
         <Stack.Screen
           name="clients/configure/[id]"
-          options={{ title: 'Configure Settings', headerBackTitle: 'Client' }}
+          options={{ title: 'Presets', headerBackTitle: 'Clients' }}
         />
         <Stack.Screen
           name="datasets/[id]"

@@ -89,10 +89,20 @@ export default function DatasetEditorScreen() {
 
     setUploading(true);
     try {
-      // Resize to 300px wide to keep storage small
-      const ref = await ImageManipulator.manipulate(result.assets[0].uri)
-        .resize({ width: 300 })
-        .renderAsync();
+      // Center-crop to a square, then shrink. Cards are square, so a wide
+      // photo was letterboxing or getting sliced unevenly on the game board.
+      const asset = result.assets[0];
+      let chain = ImageManipulator.manipulate(asset.uri);
+      if (asset.width && asset.height) {
+        const side = Math.min(asset.width, asset.height);
+        chain = chain.crop({
+          originX: Math.floor((asset.width - side) / 2),
+          originY: Math.floor((asset.height - side) / 2),
+          width: side,
+          height: side,
+        });
+      }
+      const ref = await chain.resize({ width: 400 }).renderAsync();
       const manipulated = await ref.saveAsync({ compress: 0.6, format: SaveFormat.JPEG });
 
       // Create the card record first (SECURITY DEFINER RPC bypasses RLS)
