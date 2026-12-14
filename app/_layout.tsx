@@ -7,6 +7,7 @@ import * as ScreenOrientation from 'expo-screen-orientation';
 import { COLORS } from '../constants/theme';
 import { useAuthStore } from '../stores/authStore';
 import { useProfileStore } from '../stores/profileStore';
+import { startMetricsSyncListener } from '../utils/sync';
 
 function AuthGate({ children }: { children: React.ReactNode }) {
   const { session, loading, initialized, initialize } = useAuthStore();
@@ -54,6 +55,8 @@ export default function RootLayout() {
       ScreenOrientation.OrientationLock.LANDSCAPE
     );
   }, []);
+
+  useEffect(() => startMetricsSyncListener(), []);
 
   return (
     <SafeAreaView style={styles.root} edges={['top', 'bottom', 'left', 'right']}>

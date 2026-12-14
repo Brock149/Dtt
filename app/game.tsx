@@ -184,7 +184,16 @@ export default function GameScreen() {
     }
   }, [lastResult]);
 
-  const handleExit = () => { resetGame(); router.replace('/'); };
+  // Finalize before resetGame clears sessionId / gameStarted — otherwise unmount
+  // cleanup sees nothing to finalize and ended_at / avg ms never land.
+  const handleExit = () => {
+    const state = useGameStore.getState();
+    if (state.gameStarted && !state.gameComplete) {
+      state.finalizeSession();
+    }
+    resetGame();
+    router.replace('/');
+  };
 
   const streakGlow = currentStreak >= 10
     ? { borderWidth: 4, borderColor: COLORS.orange }
@@ -297,6 +306,12 @@ export default function GameScreen() {
                 cardHeight={cardH}
                 isMatched={matchedIds.includes(card.definition.id)}
                 isFaded={fadedCardIds.includes(card.definition.id)}
+                onPress={() => {
+                  if (matchedIds.includes(card.definition.id)) return;
+                  if (fadedCardIds.includes(card.definition.id)) return;
+                  const result = attemptMatch(card.definition.id);
+                  if (result === 'correct') setTimeout(() => advanceToNextCard(), 1200);
+                }}
               />
             </View>
           ))}

@@ -1,9 +1,13 @@
 import { create } from 'zustand';
 import { CardDefinition, THEMES } from '../constants/cards';
 import { shuffle, getMessyRotation, MessyOptions } from '../utils/shuffle';
-import { getDatabase } from '../utils/database';
 import { uuid } from '../utils/uuid';
 import { supabase } from '../utils/supabase';
+import {
+  flushUnsyncedMetrics,
+  persistPendingFinalize,
+  persistUnsyncedEvent,
+} from '../utils/sync';
 
 export interface ExampleCard {
   definition: CardDefinition;
@@ -31,7 +35,8 @@ export interface LockedAdminConfig {
   messy_flip: boolean;
   shuffle: boolean;
   dataset_id: string | null;
-  cards_left_after_incorrect: 1 | 2 | 3;
+  cards_left_after_incorrect: number;
+  step_down_on_repeat_miss?: boolean;
   infinite_goal: number;
 }
 
@@ -43,8 +48,12 @@ interface GameState {
   messy: MessyOptions;
   fadePercentage: number;
   cardsLeftAfterIncorrect: number;
+  stepDownOnRepeatMiss: boolean;
+  wrongsOnCurrentCard: number;
   showLabels: boolean;
   profileId: string | null;
+  activePresetId: string | null;
+  activePresetName: string | null;
   gameMode: GameMode;
   infiniteConfig: InfiniteConfig;
 
@@ -87,6 +96,7 @@ interface GameState {
   setCardsLeftAfterIncorrect: (n: number) => void;
   setShowLabels: (v: boolean) => void;
   setProfileId: (id: string | null) => void;
+  setActivePreset: (id: string | null, name: string | null) => void;
   setGameMode: (mode: GameMode) => void;
   setInfiniteConfig: (config: Partial<InfiniteConfig>) => void;
   setShuffleMode: (v: boolean) => void;
@@ -103,42 +113,133 @@ interface GameState {
   replaceMatchedCard: (matchedCardId: string) => void;
 }
 
-async function recordEvent(
+type QueuedEvent = {
+  clientEventId: string;
+  eventType: string;
+  cardId: string | null;
+  responseTimeMs: number | null;
+  streakCount: number;
+  cardLabel: string | null;
+  /** Wall-clock ms when the tap/fade happened — not when the RPC runs. */
+  timestampMs: number;
+  /**
+   * Fade events are UI/prompt telemetry only (not ABA accuracy).
+   * Queue them locally and upload later to avoid mid-miss RPC storms.
+   */
+  deferNetwork?: boolean;
+};
+
+type QueuedProgress = {
+  totalCorrect: number;
+  totalIncorrect: number;
+  correctFirstTry: number;
+  longestStreak: number;
+  effectiveDeckSize: number;
+};
+
+const pendingEvents: QueuedEvent[] = [];
+let pendingProgress: QueuedProgress | null = null;
+
+function clearPendingSync() {
+  pendingEvents.length = 0;
+  pendingProgress = null;
+}
+
+function logMetrics(message: string, detail?: unknown) {
+  if (detail !== undefined) {
+    console.warn(`[metrics] ${message}`, detail);
+  } else {
+    console.warn(`[metrics] ${message}`);
+  }
+}
+
+async function persistEventLocally(sessionId: string, event: QueuedEvent) {
+  await persistUnsyncedEvent({
+    id: event.clientEventId,
+    session_id: sessionId,
+    event_type: event.eventType,
+    card_id: event.cardId,
+    response_time_ms: event.responseTimeMs,
+    streak_count: event.streakCount,
+    timestamp_ms: event.timestampMs,
+    card_label: event.cardLabel,
+  });
+}
+
+async function sendEvent(sessionId: string, event: QueuedEvent) {
+  if (event.deferNetwork) {
+    try {
+      await persistEventLocally(sessionId, event);
+    } catch (err) {
+      logMetrics('local fade persist failed', err);
+    }
+    return;
+  }
+
+  try {
+    const { error } = await supabase.rpc('record_session_event', {
+      p_session_id: sessionId,
+      p_event_type: event.eventType,
+      p_card_id: event.cardId,
+      p_response_time_ms: event.responseTimeMs,
+      p_streak_count: event.streakCount,
+      p_timestamp_ms: event.timestampMs,
+      p_card_label: event.cardLabel,
+    });
+    if (error) throw error;
+  } catch (err) {
+    logMetrics('record_session_event failed; queuing locally', err);
+    try {
+      await persistEventLocally(sessionId, event);
+    } catch (persistErr) {
+      logMetrics('local event persist failed', persistErr);
+    }
+  }
+}
+
+async function sendProgress(sessionId: string, progress: QueuedProgress) {
+  try {
+    const { error } = await supabase.rpc('update_session_progress', {
+      p_session_id:          sessionId,
+      p_total_correct:       progress.totalCorrect,
+      p_total_incorrect:     progress.totalIncorrect,
+      p_correct_first_try:   progress.correctFirstTry,
+      p_longest_streak:      progress.longestStreak,
+      p_effective_deck_size: progress.effectiveDeckSize,
+    });
+    if (error) throw error;
+  } catch (err) {
+    logMetrics('update_session_progress failed', err);
+  }
+}
+
+function recordEvent(
   sessionId: string | null,
   eventType: string,
   cardId: string | null,
   responseTimeMs: number | null,
   streakCount: number,
   cardLabel: string | null = null,
+  options: { deferNetwork?: boolean; timestampMs?: number } = {},
 ) {
-  if (!sessionId) return;
-  try {
-    await supabase.rpc('record_session_event', {
-      p_session_id: sessionId,
-      p_event_type: eventType,
-      p_card_id: cardId,
-      p_response_time_ms: responseTimeMs,
-      p_streak_count: streakCount,
-      p_timestamp_ms: Date.now(),
-      p_card_label: cardLabel,
-    });
-  } catch {
-    // Non-fatal -- also save locally as backup
-    try {
-      const db = await getDatabase();
-      await db.runAsync(
-        `INSERT INTO session_events (id, session_id, event_type, card_id, response_time_ms, streak_count, timestamp_ms, synced)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 0)`,
-        [uuid(), sessionId, eventType, cardId, responseTimeMs, streakCount, Date.now()]
-      );
-    } catch { /* non-fatal */ }
+  const event: QueuedEvent = {
+    clientEventId: uuid(),
+    eventType,
+    cardId,
+    responseTimeMs,
+    streakCount,
+    cardLabel,
+    timestampMs: options.timestampMs ?? Date.now(),
+    deferNetwork: options.deferNetwork,
+  };
+  if (!sessionId) {
+    pendingEvents.push(event);
+    return;
   }
+  void sendEvent(sessionId, event);
 }
 
-// Push running totals to game_sessions after every answer so the admin report
-// reflects current progress without waiting for the session to be finalized.
-// Debounced to avoid firing on every individual keypress during fast play.
-let _syncTimer: ReturnType<typeof setTimeout> | null = null;
+// Admin reads game_sessions, so each answer updates that row immediately.
 function syncProgress(
   sessionId: string | null,
   totalCorrect: number,
@@ -147,21 +248,21 @@ function syncProgress(
   longestStreak: number,
   effectiveDeckSize: number,
 ) {
-  if (!sessionId) return;
-  if (_syncTimer) clearTimeout(_syncTimer);
-  _syncTimer = setTimeout(async () => {
-    _syncTimer = null;
-    try {
-      await supabase.rpc('update_session_progress', {
-        p_session_id:          sessionId,
-        p_total_correct:       totalCorrect,
-        p_total_incorrect:     totalIncorrect,
-        p_correct_first_try:   correctFirstTry,
-        p_longest_streak:      longestStreak,
-        p_effective_deck_size: effectiveDeckSize,
-      });
-    } catch { /* non-fatal */ }
-  }, 10000);
+  const progress = { totalCorrect, totalIncorrect, correctFirstTry, longestStreak, effectiveDeckSize };
+  if (!sessionId) {
+    pendingProgress = progress;
+    return;
+  }
+  void sendProgress(sessionId, progress);
+}
+
+function flushPending(sessionId: string) {
+  const events = pendingEvents.splice(0);
+  const progress = pendingProgress;
+  pendingProgress = null;
+  for (const event of events) void sendEvent(sessionId, event);
+  if (progress) void sendProgress(sessionId, progress);
+  void flushUnsyncedMetrics();
 }
 
 export const useGameStore = create<GameState>((set, get) => ({
@@ -172,11 +273,15 @@ export const useGameStore = create<GameState>((set, get) => ({
   messy: { enabled: false, slightTilt: true, sideways: false },
   fadePercentage: 50,
   cardsLeftAfterIncorrect: 1,
+  stepDownOnRepeatMiss: true,
+  wrongsOnCurrentCard: 0,
   showLabels: true,
   shuffleMode: false,
   isShuffling: false,
   pendingShuffleOrder: [],
   profileId: null,
+  activePresetId: null,
+  activePresetName: null,
   gameMode: 'standard' as GameMode,
   infiniteConfig: { targetCorrect: 20, maxIncorrect: 5 },
 
@@ -216,6 +321,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   setCardsLeftAfterIncorrect: (n) => set({ cardsLeftAfterIncorrect: n }),
   setShowLabels: (v) => set({ showLabels: v }),
   setProfileId: (id) => set({ profileId: id }),
+  setActivePreset: (id, name) => set({ activePresetId: id, activePresetName: name }),
   setGameMode: (mode) => set({ gameMode: mode }),
   setInfiniteConfig: (config) =>
     set((state) => ({ infiniteConfig: { ...state.infiniteConfig, ...config } })),
@@ -231,9 +337,13 @@ export const useGameStore = create<GameState>((set, get) => ({
   endShuffle: () => set({ isShuffling: false }),
 
   applyLockedConfig: (config, customCards = []) => {
+    const requestedPairs = config.num_pairs ?? 2;
+    const numberOfPairs = customCards.length > 0
+      ? Math.min(requestedPairs, customCards.length)
+      : requestedPairs;
     set({
       gameMode: config.game_mode ?? 'standard',
-      numberOfPairs: config.num_pairs ?? 2,
+      numberOfPairs,
       messy: {
         enabled: config.messy ?? false,
         slightTilt: config.messy_tilt ?? true,
@@ -244,6 +354,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       customCards: customCards.length > 0 ? customCards : [],
       themeId: config.dataset_id ? '' : 'food',
       cardsLeftAfterIncorrect: config.cards_left_after_incorrect ?? 1,
+      stepDownOnRepeatMiss: config.step_down_on_repeat_miss !== false,
       infiniteConfig: {
         targetCorrect: config.infinite_goal ?? 20,
         maxIncorrect: 5,
@@ -252,7 +363,11 @@ export const useGameStore = create<GameState>((set, get) => ({
   },
 
   startGame: () => {
-    const { themeId, customDatasetId, customCards, numberOfPairs, messy, fadePercentage, profileId, gameMode, shuffleMode } = get();
+    clearPendingSync();
+    const {
+      themeId, customDatasetId, customCards, numberOfPairs, messy, fadePercentage,
+      profileId, gameMode, shuffleMode, activePresetId, activePresetName,
+    } = get();
 
     let allAvailable: CardDefinition[];
     if (customDatasetId && customCards.length > 0) {
@@ -302,6 +417,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       longestStreak: 0,
       selectedDrawCard: false,
       currentCardHadError: false,
+      wrongsOnCurrentCard: 0,
       lastResult: null,
       gameStarted: true,
       gameComplete: false,
@@ -316,7 +432,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     (async () => {
       if (!profileId) return;
       try {
-        const { data, error } = await supabase.rpc('create_game_session', {
+        const sessionArgs = {
           p_profile_id:     profileId,
           p_dataset_id:     customDatasetId,
           p_game_mode:      gameMode,
@@ -326,12 +442,26 @@ export const useGameStore = create<GameState>((set, get) => ({
           p_messy_sideways: messy.sideways,
           p_shuffle_mode:   shuffleMode,
           p_fade_percentage: fadePercentage,
-        });
-        if (!error && data) {
-          set({ sessionId: (data as { id: string }).id });
+          p_preset_id:      activePresetId,
+          p_preset_name:    activePresetName,
+        };
+        let { data, error } = await supabase.rpc('create_game_session', sessionArgs);
+        if (error && /preset|schema cache|could not find the function/i.test(error.message)) {
+          const { p_preset_id: _id, p_preset_name: _name, ...withoutPreset } = sessionArgs;
+          ({ data, error } = await supabase.rpc('create_game_session', withoutPreset));
         }
-      } catch {
-        // Non-fatal — session events won't be recorded but the game continues
+        if (error) {
+          logMetrics('create_game_session failed', error.message);
+          return;
+        }
+        if (data) {
+          const id = (data as { id: string }).id;
+          set({ sessionId: id });
+          flushPending(id);
+        }
+      } catch (err) {
+        // Game continues; pending events stay in memory until a later session create succeeds.
+        logMetrics('create_game_session threw', err);
       }
     })();
   },
@@ -342,8 +472,9 @@ export const useGameStore = create<GameState>((set, get) => ({
     const {
       drawPile, currentDrawIndex, matchedIds, fadedCardIds,
       attempts, correctFirstTry, exampleCards, fadePercentage, cardsLeftAfterIncorrect,
+      stepDownOnRepeatMiss, wrongsOnCurrentCard,
       currentStreak, longestStreak, sessionId, cardShownAt,
-      totalCorrect, totalIncorrect, currentCardHadError,
+      totalCorrect, totalIncorrect,
       gameMode, infiniteConfig, effectiveDeckSize,
       correctRespSum, correctRespCount, incorrectRespSum, incorrectRespCount,
     } = get();
@@ -357,7 +488,7 @@ export const useGameStore = create<GameState>((set, get) => ({
 
     if (isCorrect) {
       // A trial is first-try correct only if NO wrong press happened on this card.
-      const isFirstAttempt = !currentCardHadError;
+      const isFirstAttempt = wrongsOnCurrentCard === 0;
       const newStreak = currentStreak + 1;
       const newLongest = Math.max(longestStreak, newStreak);
       const newTotalCorrect = totalCorrect + 1;
@@ -393,11 +524,13 @@ export const useGameStore = create<GameState>((set, get) => ({
         currentStreak: 0,
         totalIncorrect: newTotalIncorrect,
         currentCardHadError: true,
+        wrongsOnCurrentCard: wrongsOnCurrentCard + 1,
         incorrectRespSum: newIncorrectRespSum,
         incorrectRespCount: newIncorrectRespCount,
       });
       // Record against the STIMULUS (draw card), not the wrong card that was pressed.
-      recordEvent(sessionId, 'incorrect', stimulusId, responseTime, 0, stimulusLabel);
+      const missNumber = wrongsOnCurrentCard + 1;
+      recordEvent(sessionId, 'incorrect', stimulusId, responseTime, missNumber, stimulusLabel);
       syncProgress(sessionId, totalCorrect, newTotalIncorrect, correctFirstTry, longestStreak, effectiveDeckSize);
 
       if (gameMode === 'infinite' && newTotalIncorrect >= infiniteConfig.maxIncorrect) {
@@ -414,14 +547,24 @@ export const useGameStore = create<GameState>((set, get) => ({
         .map((c) => c.definition.id)
         .filter((id) => !matchedIds.includes(id) && !fadedCardIds.includes(id) && id !== currentCard.definition.id);
 
-      const wrongCardsToKeep = Math.max(0, cardsLeftAfterIncorrect - 1);
+      const boardSize = Math.max(1, exampleCards.length);
+      const firstLeave = Math.min(Math.max(1, cardsLeftAfterIncorrect), boardSize);
+      const steppedDown = stepDownOnRepeatMiss
+        ? Math.max(1, firstLeave - (missNumber - 1))
+        : firstLeave;
+      const wrongCardsToKeep = Math.max(0, steppedDown - 1);
       const numToFade = Math.max(0, activeIds.length - wrongCardsToKeep);
       const shuffled = shuffle(activeIds);
       const newFaded = shuffled.slice(0, numToFade);
       const updatedFaded = [...fadedCardIds, ...newFaded];
 
+      // Fade telemetry is deferred (local queue only) to avoid RPC storms on large arrays.
+      const fadeAt = Date.now();
       for (const fadedId of newFaded) {
-        recordEvent(sessionId, 'fade', fadedId, null, 0);
+        recordEvent(sessionId, 'fade', fadedId, null, 0, null, {
+          deferNetwork: true,
+          timestampMs: fadeAt,
+        });
       }
 
       set({
@@ -461,6 +604,7 @@ export const useGameStore = create<GameState>((set, get) => ({
           lastResult: null,
           fadedCardIds: [],
           currentCardHadError: false,
+          wrongsOnCurrentCard: 0,
           cardShownAt: Date.now(),
         });
       }
@@ -469,9 +613,9 @@ export const useGameStore = create<GameState>((set, get) => ({
       const nextIndex = currentDrawIndex + 1;
       if (nextIndex >= drawPile.length) {
         get().finalizeSession();
-        set({ gameComplete: true, lastResult: null, fadedCardIds: [], currentCardHadError: false, effectiveDeckSize: numberOfPairs });
+        set({ gameComplete: true, lastResult: null, fadedCardIds: [], currentCardHadError: false, wrongsOnCurrentCard: 0, effectiveDeckSize: numberOfPairs });
       } else {
-        set({ currentDrawIndex: nextIndex, lastResult: null, fadedCardIds: [], currentCardHadError: false, effectiveDeckSize: numberOfPairs, cardShownAt: Date.now() });
+        set({ currentDrawIndex: nextIndex, lastResult: null, fadedCardIds: [], currentCardHadError: false, wrongsOnCurrentCard: 0, effectiveDeckSize: numberOfPairs, cardShownAt: Date.now() });
       }
     }
 
@@ -536,21 +680,38 @@ export const useGameStore = create<GameState>((set, get) => ({
     // queries session_events before the last recordEvent RPCs have committed to the DB.
     const avgCorrectMs   = correctRespCount   > 0 ? Math.round(correctRespSum   / correctRespCount)   : null;
     const avgIncorrectMs = incorrectRespCount > 0 ? Math.round(incorrectRespSum / incorrectRespCount) : null;
+    const payload = {
+      session_id: sessionId,
+      total_correct: totalCorrect,
+      total_incorrect: totalIncorrect,
+      correct_first_try: correctFirstTry,
+      longest_streak: longestStreak,
+      effective_deck_size: effectiveDeckSize,
+      avg_correct_ms: avgCorrectMs,
+      avg_incorrect_ms: avgIncorrectMs,
+    };
 
     (async () => {
       try {
-        await supabase.rpc('finalize_game_session', {
-          p_session_id:          sessionId,
-          p_total_correct:       totalCorrect,
-          p_total_incorrect:     totalIncorrect,
-          p_correct_first_try:   correctFirstTry,
-          p_longest_streak:      longestStreak,
-          p_effective_deck_size: effectiveDeckSize,
-          p_avg_correct_ms:      avgCorrectMs,
-          p_avg_incorrect_ms:    avgIncorrectMs,
+        const { error } = await supabase.rpc('finalize_game_session', {
+          p_session_id:          payload.session_id,
+          p_total_correct:       payload.total_correct,
+          p_total_incorrect:     payload.total_incorrect,
+          p_correct_first_try:   payload.correct_first_try,
+          p_longest_streak:      payload.longest_streak,
+          p_effective_deck_size: payload.effective_deck_size,
+          p_avg_correct_ms:      payload.avg_correct_ms,
+          p_avg_incorrect_ms:    payload.avg_incorrect_ms,
         });
-      } catch {
-        // Non-fatal
+        if (error) throw error;
+        void flushUnsyncedMetrics();
+      } catch (err) {
+        logMetrics('finalize_game_session failed; queuing locally', err);
+        try {
+          await persistPendingFinalize(payload);
+        } catch (persistErr) {
+          logMetrics('local finalize persist failed', persistErr);
+        }
       }
     })();
   },
@@ -573,6 +734,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       longestStreak: 0,
       selectedDrawCard: false,
       currentCardHadError: false,
+      wrongsOnCurrentCard: 0,
       lastResult: null,
       isShuffling: false,
       pendingShuffleOrder: [],
