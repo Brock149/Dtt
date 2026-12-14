@@ -1,13 +1,13 @@
 import React from 'react';
-import { RewardCelebration } from './rewards/RewardCelebration';
-import type { RewardTier } from '../assets/rewards/config';
+import { StandardRewardOverlay } from './rewards/StandardRewardOverlay';
+import type { RewardPlan } from '../utils/rewardEngine';
 
 interface FeedbackOverlayProps {
-  tier?: RewardTier;
+  plan: RewardPlan;
   onDismiss: () => void;
 }
 
-/** Correct-answer celebration overlay (replaces the old orange-border / badge-only UI). */
-export function FeedbackOverlay({ tier = 'match', onDismiss }: FeedbackOverlayProps) {
-  return <RewardCelebration tier={tier} onDismiss={onDismiss} />;
+/** Correct / differential / incorrect consequence overlay (FINAL v1). */
+export function FeedbackOverlay({ plan, onDismiss }: FeedbackOverlayProps) {
+  return <StandardRewardOverlay plan={plan} onDismiss={onDismiss} />;
 }
