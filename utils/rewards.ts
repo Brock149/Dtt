@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
-import { TIER_VISUALS, type HapticLevel, type RewardTier } from '../assets/rewards/config';
 import { playRewardSound } from './sound';
+import type { RewardPlan } from './rewardEngine';
 
 export {
   resolveRewardTier,
@@ -9,50 +9,51 @@ export {
   type RewardTier,
 } from './rewardTier';
 
-export async function playRewardHaptics(
-  level: HapticLevel,
-  enabled = true
-): Promise<void> {
-  if (!enabled) return;
+export async function playPlanHaptics(plan: RewardPlan): Promise<void> {
+  if (plan.haptic === 'none') return;
   try {
-    // Prefer impact + notification for a stronger Taptic pulse on iPhone.
-    // (notificationAsync alone can feel faint; both are no-ops if System Haptics is off.)
-    switch (level) {
-      case 'light':
+    switch (plan.haptic) {
+      case 'light_single':
         await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
         break;
-      case 'medium':
-        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      case 'light_double':
+        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        await delay(40);
+        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        break;
+      case 'soft_triple':
+        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Soft);
+        await delay(40);
+        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        await delay(40);
+        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Soft);
+        break;
+      case 'medium_triple':
+        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+        await delay(45);
+        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+        await delay(45);
         await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
         break;
-      case 'heavy':
-        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
-        break;
-      case 'success':
       default:
-        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
         break;
     }
   } catch (err) {
-    // Unsupported device / simulator — log so silent System Haptics isn't confused with a crash.
     console.warn('[haptics]', err);
   }
 }
 
-/** Sound + haptics for a correct answer. Never call on incorrect. */
-export async function playRewardFeedback(
-  tier: RewardTier,
-  opts: { soundEnabled?: boolean; hapticsEnabled?: boolean } = {}
-): Promise<void> {
-  const { soundEnabled = true, hapticsEnabled = true } = opts;
-  const visual = TIER_VISUALS[tier];
-  // Fire haptics immediately — don't wait on sound load/replay.
-  const hapticPromise = playRewardHaptics(visual.haptic, hapticsEnabled);
-  if (soundEnabled) {
-    await Promise.all([hapticPromise, playRewardSound()]);
-  } else {
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** Sound + haptics for a planned consequence. Never celebrate incorrect with juice SFX. */
+export async function playRewardFeedback(plan: RewardPlan): Promise<void> {
+  const hapticPromise = playPlanHaptics(plan);
+  if (plan.outcome === 'incorrect') {
     await hapticPromise;
+    return;
   }
+  // Softer path still plays reward SFX (existing WAV pool); volume differential is perceptual via shorter window.
+  await Promise.all([hapticPromise, playRewardSound()]);
 }

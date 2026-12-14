@@ -1,33 +1,34 @@
 # Reward assets — sources & licenses
 
-Swap files under `lottie/` (and sound mappings in `config.ts`) without touching game logic.
-Update this file when you replace an asset.
+FINAL v1 Standard package. Swap files under `lottie/` / sound refs without touching metrics.
 
-## Lottie (bundled JSON)
+## Code-drawn (this repo)
+
+| Asset | Role | License |
+|---|---|---|
+| `components/rewards/DotMascot.tsx` | “Dot” mascot (SVG via `react-native-svg`) | Original for DTT Match — MIT with the app |
+| `components/rewards/CelebrationVariants.tsx` | Soft particles / check / high-five cards | Original — MIT with the app |
+| `assets/rewards/palette.ts` | FINAL v1 palette | Original |
+
+## Lottie (optional legacy / exchange flavor)
 
 | File | Role | Source | License |
 |---|---|---|---|
-| `lottie/match-sparkle.json` | Optional match clip (CCO-button-animation; keep for swaps) | LottieFiles CDN package `lf20_aEFaHc` | [Lottie Simple License](https://lottiefiles.com/page/license) — commercial OK in apps; do not republish as a competing pack |
-| `lottie/streak-stars.json` | Match + streak celebrations (`Successful`) | LottieFiles CDN package `lf20_jbrw3hcz` | Lottie Simple License |
-| `lottie/finale-confetti.json` | Streak 10 + round finale (party cannons) | LottieFiles CDN package `lf20_u4yrau` | Lottie Simple License |
+| `lottie/match-sparkle.json` | Optional swap slot | LottieFiles CDN `lf20_aEFaHc` | [Lottie Simple License](https://lottiefiles.com/page/license) |
+| `lottie/streak-stars.json` | Optional swap slot | LottieFiles CDN `lf20_jbrw3hcz` | Lottie Simple License |
+| `lottie/finale-confetti.json` | Optional swap slot | LottieFiles CDN `lf20_u4yrau` | Lottie Simple License |
 
-Attribution is encouraged by LottieFiles but not required under the Simple License.
+v1 UI prefers code-drawn variants for WCAG flash control and mid-phone performance. Lottie files remain for easy art swap later (`config.ts`).
 
 ## Sounds
 
-Reward SFX still live in `assets/sounds/` (referenced from `utils/sound.ts` and `config.ts`):
+Existing WAVs in `assets/sounds/` (reward SFX pool). Keep Mixkit / CC0 when replacing.
 
-| File | Notes |
+## Libraries
+
+| Package | License |
 |---|---|
-| `../sounds/correct.wav`, `chime.wav`, `bell.wav`, `sparkle.wav`, `pop.wav` | Existing project WAVs; keep using Mixkit / CC0 replacements when swapping |
-
-## Code-drawn effects
-
-Particle bursts and badge pulse are drawn with `react-native-reanimated` (MIT) — no external art file.
-Haptics via `expo-haptics` (Expo / MIT).
-
-## How to replace art later
-
-1. Drop a new `.json` into `lottie/`.
-2. Point the keys in `config.ts` (`REWARD_LOTTIE`) at the new `require(...)`.
-3. Record source + license in this file.
+| `react-native-reanimated` | MIT |
+| `lottie-react-native` | Apache-2.0 |
+| `expo-haptics` / `expo-av` | MIT |
+| `react-native-svg` | MIT |
