@@ -19,22 +19,20 @@ import {
   CardAccuracyItem,
 } from '../../stores/adminStore';
 import { exportReportPdf } from '../../utils/reportPdf';
+import { formatSessionLogDuration } from '../../utils/sessionDuration';
 
 const SIZE_COLORS = ['#1E293B', '#2563EB', '#D97706', '#059669', '#7C3AED', '#DB2777', '#0891B2'];
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function msToSec(ms: number | null | undefined): string {
-  if (!ms) return '—';
+  if (ms == null || ms === 0) return '—';
   return `${(ms / 1000).toFixed(2)}s`;
 }
 
 function secToMin(sec: number | null | undefined): string {
-  if (!sec) return '—';
-  if (sec < 60) return `${sec}s`;
-  const m = Math.floor(sec / 60);
-  const s = sec % 60;
-  return `${m}m ${s}s`;
+  if (sec == null) return '—';
+  return formatSessionLogDuration(sec).text;
 }
 
 function fmtDate(iso: string): string {
@@ -273,6 +271,10 @@ const T = StyleSheet.create({
 
 function SessionLogRow({ s, idx }: { s: SessionSeriesItem; idx: number }) {
   const modLabel = `${s.num_pairs} cards${s.messy ? ' · messy' : ''}`;
+  const duration = formatSessionLogDuration(s.duration_seconds, {
+    endedAt: s.ended_at,
+    fallbackSeconds: s.fallback_duration_seconds,
+  });
   return (
     <View style={[T.row, idx % 2 === 1 && T.alt]}>
       <Text style={[T.cell, { flex: 2, fontSize: 10 }]}>{fmtDate(s.started_at)}</Text>
@@ -281,7 +283,15 @@ function SessionLogRow({ s, idx }: { s: SessionSeriesItem; idx: number }) {
       <Text style={[T.cell, { fontSize: 10 }]}>
         {s.correct_first_try}/{s.total_correct}
       </Text>
-      <Text style={[T.cell, { fontSize: 10 }]}>{secToMin(s.duration_seconds)}</Text>
+      <Text
+        style={[
+          T.cell,
+          { fontSize: 10 },
+          duration.incomplete && T.cellMuted,
+        ]}
+      >
+        {duration.text}
+      </Text>
     </View>
   );
 }

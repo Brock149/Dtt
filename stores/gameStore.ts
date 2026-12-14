@@ -5,6 +5,7 @@ import { uuid } from '../utils/uuid';
 import { supabase } from '../utils/supabase';
 import {
   flushUnsyncedMetrics,
+  markFinalizeSynced,
   persistPendingFinalize,
   persistUnsyncedEvent,
 } from '../utils/sync';
@@ -78,6 +79,8 @@ interface GameState {
   gameComplete: boolean;
 
   sessionId: string | null;
+  /** True after finalize was queued/sent — blocks duplicate finalize spam. */
+  sessionFinalized: boolean;
   cardShownAt: number;
   correctRespSum: number;
   correctRespCount: number;
@@ -306,6 +309,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   gameComplete: false,
 
   sessionId: null,
+  sessionFinalized: false,
   cardShownAt: 0,
   correctRespSum: 0,
   correctRespCount: 0,
@@ -422,6 +426,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       gameStarted: true,
       gameComplete: false,
       sessionId: null,
+      sessionFinalized: false,
       cardShownAt: Date.now(),
       correctRespSum: 0,
       correctRespCount: 0,
@@ -671,10 +676,10 @@ export const useGameStore = create<GameState>((set, get) => ({
 
   finalizeSession: () => {
     const {
-      sessionId, totalCorrect, totalIncorrect, correctFirstTry, longestStreak, effectiveDeckSize,
-      correctRespSum, correctRespCount, incorrectRespSum, incorrectRespCount,
+      sessionId, sessionFinalized, totalCorrect, totalIncorrect, correctFirstTry, longestStreak,
+      effectiveDeckSize, correctRespSum, correctRespCount, incorrectRespSum, incorrectRespCount,
     } = get();
-    if (!sessionId) return;
+    if (!sessionId || sessionFinalized) return;
 
     // Compute averages client-side to avoid the race condition where finalize_game_session
     // queries session_events before the last recordEvent RPCs have committed to the DB.
@@ -691,7 +696,17 @@ export const useGameStore = create<GameState>((set, get) => ({
       avg_incorrect_ms: avgIncorrectMs,
     };
 
+    // Mark finalized immediately so ✕ / background / unmount don't triple-fire.
+    set({ sessionFinalized: true });
+
     (async () => {
+      // Persist FIRST so a kill mid-RPC still leaves a retryable finalize.
+      try {
+        await persistPendingFinalize(payload);
+      } catch (persistErr) {
+        logMetrics('local finalize persist failed', persistErr);
+      }
+
       try {
         const { error } = await supabase.rpc('finalize_game_session', {
           p_session_id:          payload.session_id,
@@ -704,14 +719,15 @@ export const useGameStore = create<GameState>((set, get) => ({
           p_avg_incorrect_ms:    payload.avg_incorrect_ms,
         });
         if (error) throw error;
+        try {
+          await markFinalizeSynced(payload.session_id);
+        } catch {
+          /* non-fatal — row may still retry harmlessly */
+        }
         void flushUnsyncedMetrics();
       } catch (err) {
-        logMetrics('finalize_game_session failed; queuing locally', err);
-        try {
-          await persistPendingFinalize(payload);
-        } catch (persistErr) {
-          logMetrics('local finalize persist failed', persistErr);
-        }
+        logMetrics('finalize_game_session failed; will retry from local queue', err);
+        void flushUnsyncedMetrics();
       }
     })();
   },
@@ -741,6 +757,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       gameStarted: false,
       gameComplete: false,
       sessionId: null,
+      sessionFinalized: false,
       cardShownAt: 0,
       correctRespSum: 0,
       correctRespCount: 0,

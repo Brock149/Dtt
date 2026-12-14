@@ -8,6 +8,8 @@ import {
   useWindowDimensions,
   findNodeHandle,
   UIManager,
+  AppState,
+  type AppStateStatus,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
@@ -60,6 +62,20 @@ export default function GameScreen() {
         state.finalizeSession();
       }
     };
+  }, []);
+
+  // Live progress never sets ended_at — only finalize does. Backgrounding used to leave
+  // open sessions with totals but duration "—". Finalize on background (not brief inactive).
+  useEffect(() => {
+    const onChange = (next: AppStateStatus) => {
+      if (next !== 'background') return;
+      const state = useGameStore.getState();
+      if (state.gameStarted && !state.gameComplete) {
+        state.finalizeSession();
+      }
+    };
+    const sub = AppState.addEventListener('change', onChange);
+    return () => sub.remove();
   }, []);
 
   useEffect(() => { if (gameComplete) router.replace('/results'); }, [gameComplete]);

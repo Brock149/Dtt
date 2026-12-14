@@ -58,6 +58,7 @@ export interface ClientReportSummary {
 export interface SessionSeriesItem {
   id: string;
   started_at: string;
+  ended_at?: string | null;
   game_mode: string;
   num_pairs: number;
   messy: boolean;
@@ -67,6 +68,8 @@ export interface SessionSeriesItem {
   correct_first_try: number;
   longest_streak: number;
   duration_seconds: number | null;
+  /** Present after migration 021 — last-event estimate when still open. */
+  fallback_duration_seconds?: number | null;
   avg_response_correct_ms: number | null;
   avg_response_incorrect_ms: number | null;
   accuracy: number;    // first-try correct / total cards

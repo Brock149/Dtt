@@ -81,6 +81,12 @@ export async function persistPendingFinalize(payload: PendingFinalize): Promise<
   );
 }
 
+/** Mark a queued finalize as uploaded after a successful RPC. */
+export async function markFinalizeSynced(sessionId: string): Promise<void> {
+  const db = await getDatabase();
+  await db.runAsync(`UPDATE pending_finalizes SET synced = 1 WHERE session_id = ?`, [sessionId]);
+}
+
 async function uploadEvent(row: LocalSessionEvent): Promise<boolean> {
   const { error } = await supabase.rpc('record_session_event', {
     p_session_id: row.session_id,
