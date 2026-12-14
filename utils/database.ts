@@ -90,6 +90,19 @@ async function initSchema(database: SQLite.SQLiteDatabase) {
       response_time_ms INTEGER,
       streak_count INTEGER NOT NULL DEFAULT 0,
       timestamp_ms INTEGER NOT NULL,
+      card_label TEXT,
+      synced INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS pending_finalizes (
+      session_id TEXT PRIMARY KEY,
+      total_correct INTEGER NOT NULL DEFAULT 0,
+      total_incorrect INTEGER NOT NULL DEFAULT 0,
+      correct_first_try INTEGER NOT NULL DEFAULT 0,
+      longest_streak INTEGER NOT NULL DEFAULT 0,
+      effective_deck_size INTEGER NOT NULL DEFAULT 0,
+      avg_correct_ms INTEGER,
+      avg_incorrect_ms INTEGER,
       synced INTEGER NOT NULL DEFAULT 0
     );
 
@@ -108,7 +121,15 @@ async function initSchema(database: SQLite.SQLiteDatabase) {
     CREATE INDEX IF NOT EXISTS idx_local_cards_dataset ON cards(dataset_id);
     CREATE INDEX IF NOT EXISTS idx_local_sessions_synced ON game_sessions(synced);
     CREATE INDEX IF NOT EXISTS idx_local_events_synced ON session_events(synced);
+    CREATE INDEX IF NOT EXISTS idx_pending_finalizes_synced ON pending_finalizes(synced);
   `);
+
+  // Older installs may lack card_label / pending_finalizes — add safely.
+  try {
+    await database.execAsync(`ALTER TABLE session_events ADD COLUMN card_label TEXT`);
+  } catch {
+    /* column already exists */
+  }
 }
 
 export async function closeDatabase() {
