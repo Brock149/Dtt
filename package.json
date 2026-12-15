@@ -3,10 +3,10 @@
   "version": "1.1.0",
   "main": "index.js",
   "scripts": {
-    "start": "expo start",
-    "android": "expo start --android",
+    "start": "expo start --dev-client",
+    "android": "node scripts/run-android.mjs",
     "ios": "expo start --ios",
-    "android:native": "expo run:android",
+    "android:native": "node scripts/run-android.mjs --build",
     "web": "expo start --web",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
@@ -18,6 +18,7 @@
     "expo": "~54.0.33",
     "expo-av": "~16.0.8",
     "expo-constants": "~18.0.13",
+    "expo-dev-client": "~6.0.21",
     "expo-file-system": "~19.0.21",
     "expo-font": "~14.0.11",
     "expo-haptics": "~15.0.8",

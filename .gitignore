@@ -40,3 +40,8 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# Local native rebuild fingerprint (npm run android)
+.android-dev-stamp
+android-build-log.txt
+
