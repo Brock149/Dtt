@@ -32,14 +32,20 @@ export const TIMING = {
   independentMin: 1000,
   independentTypical: 1400,
   independentCap: 1600,
+  /** Center-only streak milestone burst (FT-7). */
+  milestoneBurstMs: 1000,
   promptedMin: 700,
   promptedTypical: 900,
   promptedCap: 1100,
   incorrectMin: 400,
   incorrectTypical: 500,
   incorrectCap: 600,
+  /** Safety cap while Party Present waits for taps + celebrate. */
   exchangeMin: 2800,
-  exchangeCap: 3200,
+  exchangeCap: 12000,
+  presentCelebrateMs: 1600,
+  /** Full Pal stamp row (Pokedex set complete) — bigger squad + confetti. */
+  albumCompleteCelebrateMs: 2600,
   streak10ExtraCap: 1600,
   plus5ExtraCap: 1500,
 } as const;
@@ -106,8 +112,12 @@ export interface RewardPlan {
   variant: CharacterId | null;
   /** Always Zoom for corrects. */
   lead: CharacterId | null;
-  /** Meter-full: entire Pal Squad on screen. */
+  /** Meter-full celebration after present opens: entire Pal Squad. */
   showSquad: boolean;
+  /** Meter-full: show Party Present (2-tap always-a-prize). */
+  showPresent: boolean;
+  /** Brief center-only streak milestone (3/5/10) — no edge flames. */
+  centerMilestoneBurst: boolean;
   /** Fraction of the shorter screen edge (~0.35–0.48). */
   characterScale: number;
   milestone: StreakMilestone;
@@ -127,6 +137,7 @@ export interface RewardPlan {
   showConfettiCannons: boolean;
   showStarburst: boolean;
   showFireworks: boolean;
+  /** Computed for A/B; UI respects rewardConfig.edgeFire (default off). */
   edgeFire: boolean;
   edgeFireLevel: 0 | 1 | 2 | 3;
   wordPop: string | null;
@@ -151,6 +162,8 @@ export function planReward(input: PlanInput): RewardPlan {
       variant: null,
       lead: null,
       showSquad: false,
+      showPresent: false,
+      centerMilestoneBurst: false,
       characterScale: 0,
       milestone: null,
       pitchSemitones: 0,
@@ -178,6 +191,8 @@ export function planReward(input: PlanInput): RewardPlan {
       variant: null,
       lead: LEAD_CHARACTER,
       showSquad: false,
+      showPresent: false,
+      centerMilestoneBurst: false,
       characterScale: 0.32,
       milestone: null,
       pitchSemitones: 0,
@@ -202,37 +217,30 @@ export function planReward(input: PlanInput): RewardPlan {
   const milestone = resolveStreakMilestone(input.streakAfter);
   const tokenResult = applyTokenGain(input.tokensBefore);
   const pitchSemitones = Math.min(5, Math.max(0, input.streakAfter - 1));
+  const centerMilestoneBurst = milestone != null && !tokenResult.exchanged;
+
+  // Edge levels still computed for A/B if rewardConfig.edgeFire is re-enabled.
+  let edgeFireLevel: RewardPlan['edgeFireLevel'] = 0;
+  if (input.streakAfter >= 3) edgeFireLevel = 1;
+  if (input.streakAfter >= 5) edgeFireLevel = 2;
+  if (input.streakAfter >= 10) edgeFireLevel = 3;
 
   let durationMs: number = TIMING.independentTypical;
   let haptic: RewardPlan['haptic'] = 'light_double';
   let particleCount = 48;
   let characterScale = 0.38;
   let showFireworks = false;
-  let edgeFireLevel: RewardPlan['edgeFireLevel'] = 0;
 
-  if (input.streakAfter >= 3) edgeFireLevel = 1;
-  if (input.streakAfter >= 5) edgeFireLevel = 2;
-  if (input.streakAfter >= 10) edgeFireLevel = 3;
-
-  if (milestone === 3) {
-    durationMs = 1500;
-    particleCount = 56;
-    characterScale = 0.4;
-  } else if (milestone === 5 || milestone === 'plus5') {
-    durationMs = 1550;
-    haptic = 'soft_triple';
-    particleCount = 64;
-    characterScale = 0.42;
-    showFireworks = true;
-  } else if (milestone === 10) {
-    durationMs = 1600;
-    haptic = 'soft_triple';
-    particleCount = 72;
-    characterScale = 0.45;
-    showFireworks = true;
+  if (centerMilestoneBurst) {
+    durationMs = TIMING.milestoneBurstMs;
+    particleCount = milestone === 10 || milestone === 'plus5' ? 64 : 52;
+    characterScale = milestone === 10 ? 0.44 : 0.4;
+    haptic = milestone === 3 ? 'light_double' : 'soft_triple';
+    showFireworks = milestone === 5 || milestone === 10 || milestone === 'plus5';
   }
 
   if (tokenResult.exchanged) {
+    // Party Present: interactive; safety cap while waiting for taps.
     durationMs = TIMING.exchangeCap;
     haptic = 'medium_triple';
     particleCount = 80;
@@ -240,10 +248,9 @@ export function planReward(input: PlanInput): RewardPlan {
     showFireworks = true;
   }
 
-  durationMs = Math.min(
-    durationMs,
-    tokenResult.exchanged ? TIMING.exchangeCap : TIMING.independentCap
-  );
+  if (!tokenResult.exchanged && !centerMilestoneBurst) {
+    durationMs = Math.min(durationMs, TIMING.independentCap);
+  }
 
   const wordPop = pickWord(random);
 
@@ -253,6 +260,8 @@ export function planReward(input: PlanInput): RewardPlan {
     variant,
     lead: LEAD_CHARACTER,
     showSquad: tokenResult.exchanged,
+    showPresent: tokenResult.exchanged,
+    centerMilestoneBurst,
     characterScale,
     milestone,
     pitchSemitones,

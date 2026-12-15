@@ -22,7 +22,9 @@ import { DraggableCard } from '../components/DraggableCard';
 import { FeedbackOverlay } from '../components/FeedbackOverlay';
 import { PartyMeter } from '../components/rewards/PartyMeter';
 import { EdgeFire, EDGE_FIRE_SAFE_INSET } from '../components/rewards/EdgeFire';
+import { StampRow, STAMP_ROW_HEIGHT } from '../components/rewards/StampRow';
 import { rewardConfig } from '../assets/rewards/config';
+import type { CharacterId } from '../assets/rewards/castMeta';
 import { loadSounds, unloadSounds, SoundId } from '../utils/sound';
 import { playRewardFeedback } from '../utils/rewards';
 import { classifyOutcome, PARTY_METER_CAPACITY, type RewardPlan } from '../utils/rewardEngine';
@@ -31,6 +33,13 @@ import {
   getEdgeFireLevel,
   getRewardTokens,
 } from '../utils/rewardSession';
+import {
+  isStampRowComplete,
+  mergeStamp,
+  pickStampToAward,
+  resetStampRow,
+} from '../utils/palStamps';
+import { loadPalStamps, savePalStamps } from '../utils/palStampStore';
 import { computeCardLayout } from '../utils/cardLayout';
 import { refreshReduceMotion } from '../utils/reduceMotion';
 import {
@@ -55,7 +64,7 @@ export default function GameScreen() {
     gameComplete, numberOfPairs, gameMode,
     totalCorrect, totalIncorrect, currentStreak, infiniteConfig, showLabels,
     isShuffling, attemptMatch, advanceToNextCard, completeShuffle, endShuffle,
-    clearResult, resetGame,
+    clearResult, resetGame, profileId, logPresentOpen,
   } = useGameStore();
 
   const cardRefs   = useRef<Record<string, React.Component | null>>({});
@@ -66,6 +75,9 @@ export default function GameScreen() {
   const advanceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dismissTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const snapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastStampRef = useRef<CharacterId | null>(null);
+  /** Ref so dismiss/skip sees the latest row-complete flag (avoids stale closure). */
+  const pendingRowCompleteRef = useRef(false);
 
   const [activePlan, setActivePlan] = useState<RewardPlan | null>(null);
   const [tokenCount, setTokenCount] = useState(getRewardTokens());
@@ -73,6 +85,12 @@ export default function GameScreen() {
   const [edgeFire, setEdgeFire] = useState(getEdgeFireLevel());
   const [interaction, setInteraction] = useState<InteractionState>(initialInteractionState);
   const [snapCardId, setSnapCardId] = useState<string | null>(null);
+  const [unlockedStamps, setUnlockedStamps] = useState<CharacterId[]>([]);
+  const [pendingStamp, setPendingStamp] = useState<CharacterId | null>(null);
+  /** True when the open Present fills the last empty Pal silhouette. */
+  const [pendingRowComplete, setPendingRowComplete] = useState(false);
+  /** Brief slam sparkle on the slot that just filled. */
+  const [slamStampId, setSlamStampId] = useState<CharacterId | null>(null);
   const dragging = interaction.dragging;
   const dragEpoch = interaction.dragEpoch;
 
@@ -94,6 +112,16 @@ export default function GameScreen() {
       if (snapTimer.current) clearTimeout(snapTimer.current);
     };
   }, [soundPref]);
+
+  useEffect(() => {
+    let alive = true;
+    void loadPalStamps(profileId).then((stamps) => {
+      if (alive) setUnlockedStamps(stamps);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [profileId]);
 
   useEffect(() => {
     return () => {
@@ -140,7 +168,7 @@ export default function GameScreen() {
   const roomy = Math.min(screenW, screenH) >= 700;
   const deckWidth = Math.floor(screenW * (compact ? 0.2 : 0.22));
   const gridWidth = screenW - deckWidth;
-  const playHeight = Math.max(120, screenH - playTop - 8);
+  const playHeight = Math.max(120, screenH - playTop - STAMP_ROW_HEIGHT - 4);
 
   const layout = useMemo(
     () =>
@@ -187,16 +215,53 @@ export default function GameScreen() {
   const currentCard = currentDrawIndex < drawPile.length ? drawPile[currentDrawIndex] : null;
   const remaining   = drawPile.length - currentDrawIndex;
 
+  const markRowComplete = useCallback((next: boolean) => {
+    pendingRowCompleteRef.current = next;
+    setPendingRowComplete(next);
+  }, []);
+
   const clearRewardOverlay = useCallback(() => {
+    // Full Pokedex row → bigger payoff already played; reset silhouettes for next cycle.
+    if (pendingRowCompleteRef.current) {
+      const empty = resetStampRow();
+      setUnlockedStamps(empty);
+      void savePalStamps(profileId, empty);
+      markRowComplete(false);
+    }
     setActivePlan(null);
     setMeterPop(false);
+    setPendingStamp(null);
+    setSlamStampId(null);
     // Critical: bump dragEpoch + clear dragging so PanResponder remounts after meter-full.
     setInteraction((s) => endOverlay(s));
-  }, []);
+  }, [markRowComplete, profileId]);
 
   const onDraggingChange = useCallback((next: boolean) => {
     setInteraction((s) => setInteractionDragging(s, next));
   }, []);
+
+  const onPresentOpened = useCallback(
+    (opts: { taps: number; skipped: boolean }) => {
+      const stamp = pendingStamp;
+      if (stamp) {
+        logPresentOpen({ stampId: stamp, taps: opts.taps, skipped: opts.skipped });
+        if (!opts.skipped) {
+          setUnlockedStamps((prev) => {
+            const next = mergeStamp(prev, stamp);
+            void savePalStamps(profileId, next);
+            return next;
+          });
+          lastStampRef.current = stamp;
+          setSlamStampId(stamp);
+          // Clear slam sparkle after a beat so the row stays calm.
+          setTimeout(() => setSlamStampId((cur) => (cur === stamp ? null : cur)), 700);
+        } else {
+          markRowComplete(false);
+        }
+      }
+    },
+    [pendingStamp, logPresentOpen, profileId, markRowComplete]
+  );
 
   const runConsequence = useCallback((
     result: 'correct' | 'incorrect',
@@ -221,6 +286,15 @@ export default function GameScreen() {
     );
     void playRewardFeedback(plan);
 
+    if (plan.showPresent) {
+      const stamp = pickStampToAward(unlockedStamps, lastStampRef.current);
+      setPendingStamp(stamp);
+      markRowComplete(isStampRowComplete(mergeStamp(unlockedStamps, stamp)));
+    } else {
+      setPendingStamp(null);
+      markRowComplete(false);
+    }
+
     if (result === 'correct' && targetId) {
       setSnapCardId(targetId);
       if (snapTimer.current) clearTimeout(snapTimer.current);
@@ -242,10 +316,13 @@ export default function GameScreen() {
       }
     }, advanceAt);
 
-    dismissTimer.current = setTimeout(() => {
-      clearRewardOverlay();
-    }, plan.durationMs);
-  }, [advanceToNextCard, clearResult, clearRewardOverlay]);
+    // Party Present is interactive — overlay dismisses itself after open/celebrate.
+    if (!plan.showPresent) {
+      dismissTimer.current = setTimeout(() => {
+        clearRewardOverlay();
+      }, plan.durationMs);
+    }
+  }, [advanceToNextCard, clearResult, clearRewardOverlay, unlockedStamps, markRowComplete]);
 
   const skipExchange = useCallback(() => {
     if (dismissTimer.current) clearTimeout(dismissTimer.current);
@@ -332,7 +409,7 @@ export default function GameScreen() {
         </View>
       </View>
 
-      {/* Edge fire under HUD; above panel fills (inset), below dragging card. */}
+      {/* Edge fire off by default (FT-7); config keeps A/B path. */}
       <EdgeFire
         level={rewardConfig.edgeFire === 'off' ? 0 : edgeFire}
         topInset={playTop}
@@ -480,11 +557,21 @@ export default function GameScreen() {
         </View>
       </View>
 
+      {/* Pokedex stamp album — bottom strip, never covers cards */}
+      <View style={styles.stampRowDock} pointerEvents="none">
+        <StampRow filled={unlockedStamps} slamId={slamStampId} />
+      </View>
+
       {activePlan && (
         <FeedbackOverlay
           plan={activePlan}
           onDismiss={clearRewardOverlay}
           onSkip={activePlan.tokenExchange ? skipExchange : undefined}
+          stampAward={activePlan.showPresent ? pendingStamp : null}
+          stampRowComplete={
+            activePlan.showPresent ? pendingRowComplete : false
+          }
+          onPresentOpened={activePlan.showPresent ? onPresentOpened : undefined}
         />
       )}
     </View>
@@ -495,6 +582,13 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: COLORS.background,
+  },
+  stampRowDock: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 70,
   },
   hudBand: {
     position: 'absolute',

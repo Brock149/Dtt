@@ -1,45 +1,44 @@
 /**
- * __DEV__ only — landscape reward moments with real EdgeFire + Pal Squad.
+ * __DEV__ only — landscape reward moments (milestone / Party Present).
  * Open: dtt-match://reward-preview?streak=5
+ * Present: dtt-match://reward-preview?present=1
  */
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Image, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useLocalSearchParams, Redirect } from 'expo-router';
 import { ZOOM_FACE } from '../assets/rewards/cast';
+import type { CharacterId } from '../assets/rewards/castMeta';
+import { rewardConfig } from '../assets/rewards/config';
 import { EdgeFire } from '../components/rewards/EdgeFire';
 import { PartyMeter } from '../components/rewards/PartyMeter';
+import { StampRow, STAMP_ROW_HEIGHT } from '../components/rewards/StampRow';
 import { FeedbackOverlay } from '../components/FeedbackOverlay';
 import { planReward, PARTY_METER_CAPACITY } from '../utils/rewardEngine';
+import { isStampRowComplete, mergeStamp } from '../utils/palStamps';
 import { COLORS } from '../constants/theme';
 
 export default function RewardPreviewScreen() {
   const { width, height } = useWindowDimensions();
-  const params = useLocalSearchParams<{ streak?: string }>();
-  const streak = Math.max(1, parseInt(String(params.streak ?? '5'), 10) || 5);
-  const fireLevel: 0 | 1 | 2 | 3 =
-    streak >= 10 ? 3 : streak >= 5 ? 2 : streak >= 3 ? 1 : 0;
+  const params = useLocalSearchParams<{ streak?: string; present?: string }>();
+  const wantPresent = params.present === '1' || params.present === 'true';
+  const streak = Math.max(1, parseInt(String(params.streak ?? (wantPresent ? '2' : '5')), 10) || 5);
+  const [stamps, setStamps] = useState<CharacterId[]>(['zoom', 'pop', 'gigi', 'boba']);
+  const [stampAward] = useState<CharacterId>('wiggle');
+  const [slamId, setSlamId] = useState<CharacterId | null>(null);
 
-  const plan = useMemo(
-    () =>
-      planReward({
-        outcome: 'independent_correct',
-        streakAfter: streak,
-        tokensBefore: Math.min(streak - 1, PARTY_METER_CAPACITY - 2),
-        lastTwo: [],
-        random: () => 0.35,
-      }),
-    [streak]
-  );
-
-  const holdPlan = useMemo(
-    () => ({
-      ...plan,
-      durationMs: 120_000,
-      edgeFire: fireLevel > 0,
-      edgeFireLevel: fireLevel,
-    }),
-    [plan, fireLevel]
-  );
+  const plan = useMemo(() => {
+    const base = planReward({
+      outcome: 'independent_correct',
+      streakAfter: wantPresent ? 2 : streak,
+      tokensBefore: wantPresent ? PARTY_METER_CAPACITY - 1 : Math.min(streak - 1, 4),
+      lastTwo: [],
+      random: () => 0.35,
+    });
+    return {
+      ...base,
+      durationMs: wantPresent ? 120_000 : 120_000,
+    };
+  }, [streak, wantPresent]);
 
   if (!__DEV__) {
     return <Redirect href="/" />;
@@ -48,28 +47,47 @@ export default function RewardPreviewScreen() {
   const hudTop = 8;
   const hudHeight = 52;
   const playTop = hudTop + hudHeight;
+  const playHeight = height - playTop - STAMP_ROW_HEIGHT - 4;
+  const fireLevel =
+    rewardConfig.edgeFire === 'off'
+      ? 0
+      : streak >= 10
+        ? 3
+        : streak >= 5
+          ? 2
+          : streak >= 3
+            ? 1
+            : 0;
+  const rowComplete = wantPresent
+    ? isStampRowComplete(mergeStamp(stamps, stampAward))
+    : false;
 
   return (
     <View style={styles.root}>
-      <View style={[styles.hud, { top: hudTop, height: hudHeight }]} pointerEvents="none">
+      <View style={[styles.hud, { top: hudTop, height: hudHeight }]} pointerEvents="box-none">
         <View>
           <Text style={styles.hudLabel}>⭐ Party meter</Text>
-          <PartyMeter filled={Math.min(streak, 9)} trackWidth={Math.min(width * 0.38, 260)} />
+          <PartyMeter
+            filled={wantPresent ? 0 : Math.min(streak, 9)}
+            trackWidth={Math.min(width * 0.38, 260)}
+          />
         </View>
         <View style={styles.hudRight}>
-          {streak >= 3 && (
+          {streak >= 3 && !wantPresent && (
             <View style={styles.streakPill}>
               <Image source={ZOOM_FACE} style={styles.face} />
               <Text style={styles.streakText}>x{streak}</Text>
             </View>
           )}
-          <Text style={styles.count}>{Math.min(streak, 9)} of 10</Text>
+          <Text style={styles.count}>
+            {wantPresent ? 0 : Math.min(streak, 9)} of 10
+          </Text>
         </View>
       </View>
 
-      <EdgeFire level={fireLevel} topInset={playTop} />
+      <EdgeFire level={fireLevel} topInset={playTop} mode={rewardConfig.edgeFire} />
 
-      <View style={[styles.play, { marginTop: playTop, height: height - playTop - 8 }]}>
+      <View style={[styles.play, { marginTop: playTop, height: playHeight }]}>
         <View style={[styles.deck, { width: width * 0.22 }]}>
           <Text style={styles.deckLabel}>Draw Pile</Text>
           <View style={styles.drawCard}>
@@ -83,7 +101,20 @@ export default function RewardPreviewScreen() {
         </View>
       </View>
 
-      <FeedbackOverlay plan={holdPlan} onDismiss={() => {}} />
+      <View style={styles.stampDock} pointerEvents="none">
+        <StampRow filled={stamps} slamId={slamId} />
+      </View>
+
+      <FeedbackOverlay
+        plan={plan}
+        onDismiss={() => {}}
+        stampAward={wantPresent ? stampAward : null}
+        stampRowComplete={rowComplete}
+        onPresentOpened={() => {
+          setStamps((s) => mergeStamp(s, stampAward));
+          setSlamId(stampAward);
+        }}
+      />
     </View>
   );
 }
@@ -170,5 +201,12 @@ const styles = StyleSheet.create({
     borderWidth: 3,
     borderColor: '#E76F51',
     borderRadius: 10,
+  },
+  stampDock: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 40,
   },
 });

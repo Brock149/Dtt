@@ -127,7 +127,7 @@ describe('planReward Party Arcade', () => {
     expect(plan.lead).toBeNull();
   });
 
-  it('streak 3+ enables edge fire; meter full shows whole squad', () => {
+  it('streak milestones are brief center bursts; meter-full is Party Present', () => {
     const s3 = planReward({
       outcome: 'independent_correct',
       streakAfter: 3,
@@ -135,6 +135,10 @@ describe('planReward Party Arcade', () => {
       lastTwo: [],
       random: () => 0.2,
     });
+    expect(s3.centerMilestoneBurst).toBe(true);
+    expect(s3.showPresent).toBe(false);
+    expect(s3.durationMs).toBe(1000);
+    // Levels still computed for A/B even when rewardConfig.edgeFire is off.
     expect(s3.edgeFireLevel).toBeGreaterThanOrEqual(1);
 
     const full = planReward({
@@ -145,8 +149,9 @@ describe('planReward Party Arcade', () => {
       random: () => 0.2,
     });
     expect(full.tokenExchange).toBe(true);
+    expect(full.showPresent).toBe(true);
     expect(full.showSquad).toBe(true);
+    expect(full.centerMilestoneBurst).toBe(false);
     expect(full.showFireworks).toBe(true);
-    expect(full.durationMs).toBeGreaterThanOrEqual(2800);
   });
 });

@@ -13,7 +13,8 @@
 export type EdgeFireMode = 'off' | 'subtle' | 'full';
 
 export const rewardConfig = {
-  edgeFire: 'full' as EdgeFireMode,
+  /** Default off per FT-7 research — keep path for A/B. */
+  edgeFire: 'off' as EdgeFireMode,
 };
 
 export type RewardTier = 'match' | 'streak3' | 'streak5' | 'streak10' | 'finale';

@@ -115,6 +115,12 @@ interface GameState {
   resetGame: () => void;
   finalizeSession: () => void;
   replaceMatchedCard: (matchedCardId: string) => void;
+  /** Log Party Present open (FT-7) — does not affect Chunk A accuracy. */
+  logPresentOpen: (opts: {
+    stampId: string;
+    taps: number;
+    skipped: boolean;
+  }) => void;
 }
 
 type QueuedEvent = {
@@ -677,6 +683,19 @@ export const useGameStore = create<GameState>((set, get) => ({
   },
 
   clearResult: () => set({ lastResult: null }),
+
+  logPresentOpen: ({ stampId, taps, skipped }) => {
+    const { sessionId } = get();
+    // cardId = stamp Pal; streakCount = taps; label encodes skip for therapists.
+    recordEvent(
+      sessionId,
+      'present_open',
+      stampId,
+      null,
+      taps,
+      skipped ? 'skipped' : 'opened'
+    );
+  },
 
   finalizeSession: () => {
     const {
