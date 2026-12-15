@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Image, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -8,6 +8,7 @@ import Animated, {
   withSequence,
   withTiming,
 } from 'react-native-reanimated';
+import { ZOOM_FACE } from '../../assets/rewards/cast';
 import { PARTY_METER_CAPACITY } from '../../utils/rewardEngine';
 
 interface PartyMeterProps {
@@ -67,7 +68,11 @@ export function PartyMeter({
   }));
 
   return (
-    <Animated.View style={[styles.wrap, { width: barInner }, barStyle]} pointerEvents="none">
+    <Animated.View
+      style={[styles.wrap, { width: barInner + 36 }, barStyle]}
+      pointerEvents="none"
+    >
+      <Image source={ZOOM_FACE} style={styles.face} />
       <View style={[styles.track, { width: barInner }]}>
         <Animated.View style={[styles.fillClip, fillStyle]}>
           <View style={[styles.rainbow, { width: barInner }]}>
@@ -88,7 +93,14 @@ export function PartyMeter({
 
 const styles = StyleSheet.create({
   wrap: {
-    justifyContent: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  face: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
   },
   track: {
     height: 14,

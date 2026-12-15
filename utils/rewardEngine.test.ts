@@ -79,7 +79,7 @@ describe('applyTokenGain (Party meter)', () => {
 });
 
 describe('planReward Party Arcade', () => {
-  it('independent correct is a BIG visible moment', () => {
+  it('independent correct is a BIG visible moment with Zoom lead + buddy', () => {
     const plan = planReward({
       outcome: 'independent_correct',
       streakAfter: 1,
@@ -92,9 +92,13 @@ describe('planReward Party Arcade', () => {
     expect(plan.durationMs).toBeGreaterThanOrEqual(1000);
     expect(plan.wordPop).toBeTruthy();
     expect(plan.particleCount).toBeGreaterThanOrEqual(40);
+    expect(plan.lead).toBe('zoom');
+    expect(plan.variant).not.toBeNull();
+    expect(plan.variant).not.toBe('zoom');
+    expect(plan.showSquad).toBe(false);
   });
 
-  it('prompted/after-error is lighter but warm', () => {
+  it('prompted/after-error uses Zoom good-try and Good try!', () => {
     const plan = planReward({
       outcome: 'prompted_or_after_error_correct',
       streakAfter: 0,
@@ -106,6 +110,8 @@ describe('planReward Party Arcade', () => {
     expect(plan.showConfettiCannons).toBe(false);
     expect(plan.wordPop).toBe('Good try!');
     expect(plan.characterScale).toBeGreaterThan(0.2);
+    expect(plan.lead).toBe('zoom');
+    expect(plan.variant).toBeNull();
   });
 
   it('incorrect is neutral', () => {
@@ -118,9 +124,10 @@ describe('planReward Party Arcade', () => {
     expect(plan.haptic).toBe('none');
     expect(plan.showConfettiCannons).toBe(false);
     expect(plan.wordPop).toBeNull();
+    expect(plan.lead).toBeNull();
   });
 
-  it('streak 3+ enables edge fire; meter full triggers party', () => {
+  it('streak 3+ enables edge fire; meter full shows whole squad', () => {
     const s3 = planReward({
       outcome: 'independent_correct',
       streakAfter: 3,
@@ -138,6 +145,7 @@ describe('planReward Party Arcade', () => {
       random: () => 0.2,
     });
     expect(full.tokenExchange).toBe(true);
+    expect(full.showSquad).toBe(true);
     expect(full.showFireworks).toBe(true);
     expect(full.durationMs).toBeGreaterThanOrEqual(2800);
   });

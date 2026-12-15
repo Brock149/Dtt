@@ -1,11 +1,14 @@
 import type { RewardPlan } from './rewardEngine';
+import { LEAD_CHARACTER } from '../assets/rewards/castMeta';
 
 /** Session-complete celebration plan (results screen). */
 export function makeSessionFinalePlan(): RewardPlan {
   return {
     outcome: 'independent_correct',
     durationMs: 3000,
-    variant: 'party_face',
+    variant: 'pop',
+    lead: LEAD_CHARACTER,
+    showSquad: true,
     characterScale: 0.48,
     milestone: 10,
     pitchSemitones: 3,
@@ -22,6 +25,6 @@ export function makeSessionFinalePlan(): RewardPlan {
     edgeFire: true,
     edgeFireLevel: 3,
     wordPop: 'AWESOME!',
-    nextLastTwo: ['party_face'],
+    nextLastTwo: ['pop'],
   };
 }

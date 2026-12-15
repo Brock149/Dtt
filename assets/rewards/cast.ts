@@ -1,73 +1,77 @@
 /**
- * Party Arcade cast — bundled Lottie requires (offline).
- * Noto Animated Emoji: Google, CC BY 4.0
- * FX: abstract-only LottieFiles Simple License (see ASSETS.md)
- * No scene / person / desk background Lotties.
+ * Pal Squad cast — still PNGs animated with Reanimated (see ASSETS.md).
+ * FX remain abstract Lottie (offline). Noto fire kept for EdgeFire only.
  */
 
-export type CharacterId =
-  | 'party_face'
-  | 'star_struck'
-  | 'party_popper'
-  | 'fire'
-  | 'rocket'
-  | 'star'
-  | 'sunglasses'
-  | 'unicorn'
-  | 'trophy'
-  | 'heart_eyes'
-  | 'collision'
-  | 'confetti_ball';
+export type {
+  CharacterId,
+  PoseId,
+  FxId,
+} from './castMeta';
 
-export type FxId =
-  | 'confetti_cannon'
-  | 'starburst'
-  | 'finale_confetti';
+export {
+  LEAD_CHARACTER,
+  CHEERLEADER_POOL,
+  CHARACTER_POOL,
+  SQUAD,
+  POSE_CYCLE,
+  WORD_POOL,
+} from './castMeta';
 
-export const CHARACTER_LOTTIE: Record<CharacterId, ReturnType<typeof require>> = {
-  party_face: require('./lottie/noto/party-face.json'),
-  star_struck: require('./lottie/noto/star-struck.json'),
-  party_popper: require('./lottie/noto/party-popper.json'),
-  fire: require('./lottie/noto/fire.json'),
-  rocket: require('./lottie/noto/rocket.json'),
-  star: require('./lottie/noto/star.json'),
-  sunglasses: require('./lottie/noto/sunglasses.json'),
-  unicorn: require('./lottie/noto/unicorn.json'),
-  trophy: require('./lottie/noto/trophy.json'),
-  heart_eyes: require('./lottie/noto/heart-eyes.json'),
-  collision: require('./lottie/noto/collision.json'),
-  confetti_ball: require('./lottie/noto/confetti-ball.json'),
+import type { CharacterId, PoseId, FxId } from './castMeta';
+
+export const PAL_SQUAD_IMAGES: Record<
+  CharacterId,
+  Partial<Record<PoseId, ReturnType<typeof require>>>
+> = {
+  zoom: {
+    cheer: require('./pal-squad/zoom-cheer.png'),
+    jump: require('./pal-squad/zoom-jump.png'),
+    dance: require('./pal-squad/zoom-dance.png'),
+    wow: require('./pal-squad/zoom-wow.png'),
+    celebration: require('./pal-squad/zoom-celebration.png'),
+    good_try: require('./pal-squad/zoom-good-try.png'),
+  },
+  pop: {
+    cheer: require('./pal-squad/pop-cheer.png'),
+    jump: require('./pal-squad/pop-jump.png'),
+    dance: require('./pal-squad/pop-dance.png'),
+    wow: require('./pal-squad/pop-wow.png'),
+  },
+  gigi: {
+    cheer: require('./pal-squad/gigi-cheer.png'),
+    jump: require('./pal-squad/gigi-jump.png'),
+    dance: require('./pal-squad/gigi-dance.png'),
+    wow: require('./pal-squad/gigi-wow.png'),
+  },
+  boba: {
+    cheer: require('./pal-squad/boba-cheer.png'),
+    jump: require('./pal-squad/boba-jump.png'),
+    dance: require('./pal-squad/boba-dance.png'),
+    wow: require('./pal-squad/boba-wow.png'),
+  },
+  wiggle: {
+    cheer: require('./pal-squad/wiggle-cheer.png'),
+    jump: require('./pal-squad/wiggle-jump.png'),
+    dance: require('./pal-squad/wiggle-dance.png'),
+    wow: require('./pal-squad/wiggle-wow.png'),
+  },
 };
 
-/** Abstract FX only — never ship scene/person Lotties here. */
+export const ZOOM_FACE = require('./pal-squad/zoom-face.png');
+
+/** Kept for EdgeFire continuous flame band only. */
+export const FIRE_LOTTIE = require('./lottie/noto/fire.json');
+
 export const FX_LOTTIE: Record<FxId, ReturnType<typeof require>> = {
   confetti_cannon: require('./lottie/fx/confetti-cannon.json'),
   starburst: require('./lottie/match-sparkle.json'),
   finale_confetti: require('./lottie/finale-confetti.json'),
 };
 
-/** Cast rotation pool (no therapy jargon). */
-export const CHARACTER_POOL: readonly CharacterId[] = [
-  'party_face',
-  'star_struck',
-  'party_popper',
-  'fire',
-  'rocket',
-  'star',
-  'sunglasses',
-  'unicorn',
-  'trophy',
-  'heart_eyes',
-  'collision',
-  'confetti_ball',
-] as const;
-
-export const WORD_POOL = [
-  'AWESOME!',
-  'WOW!',
-  'YES!',
-  'SUPER!',
-  'NICE ONE!',
-  'BOOM!',
-  'LET’S GO!',
-] as const;
+/** @deprecated — EdgeFire / fireworks still need collision/popper FX */
+export const CHARACTER_LOTTIE = {
+  fire: FIRE_LOTTIE,
+  collision: require('./lottie/noto/collision.json'),
+  party_popper: require('./lottie/noto/party-popper.json'),
+} as const;

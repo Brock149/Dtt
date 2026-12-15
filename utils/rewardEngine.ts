@@ -1,25 +1,26 @@
 /**
- * Party Arcade reward engine — pure logic (no RN imports).
- * One Standard package; kid-facing “Party meter” (not therapy “tokens”).
+ * Party Arcade reward engine — Pal Squad cast (pure logic, no RN imports).
  */
 
 import {
-  CHARACTER_POOL,
+  CHEERLEADER_POOL,
+  LEAD_CHARACTER,
   WORD_POOL,
   type CharacterId,
-} from '../assets/rewards/cast';
+} from '../assets/rewards/castMeta';
 
 export type RewardOutcome =
   | 'independent_correct'
   | 'prompted_or_after_error_correct'
   | 'incorrect';
 
-/** @deprecated kept for old tests — use CharacterId cast rotation */
+/** @deprecated kept for old tests — cheerleader CharacterId */
 export type CelebrationVariant = CharacterId;
 
 export type StreakMilestone = null | 3 | 5 | 10 | 'plus5';
 
-export const CELEBRATION_POOL = CHARACTER_POOL;
+export const CELEBRATION_POOL = CHEERLEADER_POOL;
+export const CHARACTER_POOL = CHEERLEADER_POOL;
 
 export const PARTY_METER_CAPACITY = 10;
 /** @deprecated alias — prefer PARTY_METER_CAPACITY */
@@ -52,13 +53,14 @@ export function classifyOutcome(opts: {
   return 'independent_correct';
 }
 
+/** Rotate cheerleaders (not Zoom) — no immediate last-two repeats. */
 export function pickCelebrationVariant(
   lastTwo: readonly CharacterId[],
   random: () => number = Math.random
 ): { variant: CharacterId; nextLastTwo: CharacterId[] } {
   const blocked = new Set(lastTwo.slice(-2));
-  let candidates = CHARACTER_POOL.filter((v) => !blocked.has(v));
-  if (candidates.length === 0) candidates = [...CHARACTER_POOL];
+  let candidates = CHEERLEADER_POOL.filter((v) => !blocked.has(v));
+  if (candidates.length === 0) candidates = [...CHEERLEADER_POOL];
   const idx = Math.floor(random() * candidates.length) % candidates.length;
   const variant = candidates[idx];
   const nextLastTwo = [...lastTwo.slice(-1), variant];
@@ -90,7 +92,7 @@ export function applyTokenGain(
 }
 
 export function shouldPlayVocal(random: () => number = Math.random): boolean {
-  return random() < 0.85; // Party Arcade: words are the headline, usually on
+  return random() < 0.85;
 }
 
 export function pickVocalLine(random: () => number = Math.random): string {
@@ -100,9 +102,14 @@ export function pickVocalLine(random: () => number = Math.random): string {
 export interface RewardPlan {
   outcome: RewardOutcome;
   durationMs: number;
-  /** Character Lottie id (Noto cast). */
+  /** Cheerleader id (or null). Lead is always Zoom when showLead. */
   variant: CharacterId | null;
-  characterScale: number; // fraction of screen width, ~0.35–0.48
+  /** Always Zoom for corrects. */
+  lead: CharacterId | null;
+  /** Meter-full: entire Pal Squad on screen. */
+  showSquad: boolean;
+  /** Fraction of the shorter screen edge (~0.35–0.48). */
+  characterScale: number;
   milestone: StreakMilestone;
   pitchSemitones: number;
   addToken: boolean;
@@ -121,7 +128,7 @@ export interface RewardPlan {
   showStarburst: boolean;
   showFireworks: boolean;
   edgeFire: boolean;
-  edgeFireLevel: 0 | 1 | 2 | 3; // 0 off, 1 streak3, 2 streak5, 3 streak10+
+  edgeFireLevel: 0 | 1 | 2 | 3;
   wordPop: string | null;
   nextLastTwo: CharacterId[];
 }
@@ -142,6 +149,8 @@ export function planReward(input: PlanInput): RewardPlan {
       outcome: 'incorrect',
       durationMs: TIMING.incorrectTypical,
       variant: null,
+      lead: null,
+      showSquad: false,
       characterScale: 0,
       milestone: null,
       pitchSemitones: 0,
@@ -166,8 +175,10 @@ export function planReward(input: PlanInput): RewardPlan {
     return {
       outcome: 'prompted_or_after_error_correct',
       durationMs: TIMING.promptedTypical,
-      variant: 'star',
-      characterScale: 0.28,
+      variant: null,
+      lead: LEAD_CHARACTER,
+      showSquad: false,
+      characterScale: 0.32,
       milestone: null,
       pitchSemitones: 0,
       addToken: false,
@@ -225,7 +236,7 @@ export function planReward(input: PlanInput): RewardPlan {
     durationMs = TIMING.exchangeCap;
     haptic = 'medium_triple';
     particleCount = 80;
-    characterScale = 0.48;
+    characterScale = 0.42;
     showFireworks = true;
   }
 
@@ -240,13 +251,15 @@ export function planReward(input: PlanInput): RewardPlan {
     outcome: 'independent_correct',
     durationMs,
     variant,
+    lead: LEAD_CHARACTER,
+    showSquad: tokenResult.exchanged,
     characterScale,
     milestone,
     pitchSemitones,
     addToken: true,
     tokenExchange: tokenResult.exchanged,
     tokensAfter: tokenResult.tokens,
-    vocal: shouldPlayVocal(random) ? wordPop : wordPop, // always show word in Party Arcade
+    vocal: wordPop,
     haptic,
     showParticles: true,
     particleCount,

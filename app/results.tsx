@@ -110,7 +110,7 @@ export default function ResultsScreen() {
             <Text style={styles.btnText}>🏠 Home</Text>
           </Pressable>
           <Text style={styles.credits}>
-            Party Arcade art: Noto Animated Emoji © Google (CC BY 4.0). FX: LottieFiles Simple License.
+            Party Arcade: Pal Squad (AI concept art, illustrator TBD). FX: Noto Animated Emoji © Google (CC BY 4.0) + LottieFiles Simple License.
           </Text>
         </View>
       </View>

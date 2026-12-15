@@ -1,9 +1,19 @@
 # Party Arcade reward assets — sources & licenses
 
-Offline-bundled only (no runtime CDN). Theme: **Party Arcade**.  
-**Rule:** ship Noto animated emoji + abstract FX only. No scene / person / desk / laptop Lotties.
+Offline-bundled only (no runtime CDN). Theme: **Party Arcade**.
 
-## Google Noto Animated Emoji (characters)
+## Pal Squad (characters)
+
+| Path | Notes |
+|---|---|
+| `pal-squad/*.png` | Transparent stills (~400×400). Characters: Zoom (lead), Pop, Gigi, Boba, Wiggle. |
+| `pal-squad/zoom-face.png` | Cropped Zoom head for Party meter / streak HUD badge. |
+
+**Credit:** Original AI-generated art for development. To be finalized by an illustrator before shipping polished art. Feet anchor ~36px from bottom of each full-body pose.
+
+Animated in-app with Reanimated (spring pop, squash-and-stretch, ~250ms pose swaps) — not Lottie character loops.
+
+## Google Noto Animated Emoji (FX only)
 
 Downloaded unmodified from `https://fonts.gstatic.com/s/e/notoemoji/latest/<codepoint>/lottie.json`  
 Site: https://googlefonts.github.io/noto-emoji-animation/  
@@ -14,18 +24,11 @@ Attribution required — Results screen credits + this file.
 
 | File | Codepoint | Role |
 |---|---|---|
-| `lottie/noto/party-face.json` | U+1F973 | Cast |
-| `lottie/noto/star-struck.json` | U+1F929 | Cast |
-| `lottie/noto/party-popper.json` | U+1F389 | Cast + milestone FX |
-| `lottie/noto/fire.json` | U+1F525 | Cast |
-| `lottie/noto/rocket.json` | U+1F680 | Cast |
-| `lottie/noto/star.json` | U+2B50 | Cast / soft cheer |
-| `lottie/noto/sunglasses.json` | U+1F60E | Cast |
-| `lottie/noto/unicorn.json` | U+1F984 | Cast |
-| `lottie/noto/trophy.json` | U+1F3C6 | Cast |
-| `lottie/noto/heart-eyes.json` | U+1F60D | Cast |
-| `lottie/noto/collision.json` | U+1F4A5 | Cast + milestone FX |
-| `lottie/noto/confetti-ball.json` | U+1F38A | Cast |
+| `lottie/noto/party-popper.json` | U+1F389 | Milestone / fireworks FX |
+| `lottie/noto/fire.json` | U+1F525 | EdgeFire continuous flame band |
+| `lottie/noto/collision.json` | U+1F4A5 | Milestone / fireworks FX |
+
+Noto face/cast Lotties (party-face, star-struck, rocket, etc.) are **retired** from reward moments as of build 18 — Pal Squad PNGs replace them. Files may remain on disk unused.
 
 ## Abstract FX (LottieFiles Simple License)
 
@@ -45,8 +48,9 @@ https://lottiefiles.com/page/license
 | Asset | Notes |
 |---|---|
 | `ConfettiCannons.tsx` | Dual-corner Reanimated particles |
-| `EdgeFire.tsx` | Looping Noto `fire` Lotties at corners + mid-edges under HUD (build 16 restored; plain circles were a regression) |
-| `PartyMeter.tsx` | Slim rainbow Party meter in HUD band |
+| `EdgeFire.tsx` | Dense looping Noto `fire` Lotties under HUD |
+| `PartyMeter.tsx` | Slim rainbow Party meter + Zoom face badge |
+| `PalSquadActor.tsx` | Reanimated still-pose actor |
 
 ## Runtime libs
 

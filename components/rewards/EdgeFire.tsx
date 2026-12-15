@@ -8,7 +8,7 @@ import Animated, {
   withRepeat,
   withTiming,
 } from 'react-native-reanimated';
-import { CHARACTER_LOTTIE } from '../../assets/rewards/cast';
+import { FIRE_LOTTIE } from '../../assets/rewards/cast';
 import { useReduceMotion } from '../../utils/reduceMotion';
 
 interface EdgeFireProps {
@@ -126,7 +126,7 @@ function StaggeredFlame({
   return (
     <LottieView
       ref={ref}
-      source={CHARACTER_LOTTIE.fire}
+      source={FIRE_LOTTIE}
       autoPlay={false}
       loop={loop}
       speed={spot.speed}

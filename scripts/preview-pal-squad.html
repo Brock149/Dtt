@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Pal Squad reward moments</title>
+  <style>
+    body { margin: 0; font-family: system-ui, sans-serif; background: #1B4332; color: #fff; padding: 16px; }
+    h1 { font-size: 18px; text-align: center; }
+    .stage {
+      position: relative; width: 844px; height: 390px; margin: 18px auto;
+      background: #FFF3E0; border: 3px solid #2A9D8F; border-radius: 12px; overflow: hidden;
+      color: #1B4332;
+    }
+    .hud {
+      position: absolute; left: 0; right: 0; top: 14px; height: 52px; z-index: 6;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 14px; background: rgba(255,243,224,0.96); border-bottom: 2px solid #ccc;
+    }
+    .meter-row { display: flex; align-items: center; gap: 6px; }
+    .face { width: 28px; height: 28px; border-radius: 14px; object-fit: cover; }
+    .meter {
+      height: 14px; border-radius: 8px; border: 2px solid #fff;
+      background: linear-gradient(90deg,#FF6B6B,#FF9F43,#FFD166,#06D6A0,#118AB2,#9B5DE5);
+    }
+    .streak {
+      display: flex; align-items: center; gap: 4px;
+      background: #E76F51; color: #fff; font-weight: 900; padding: 3px 10px;
+      border-radius: 12px; border: 2px solid #fff; font-size: 14px;
+    }
+    .play { position: absolute; inset: 70px 0 0 0; display: flex; }
+    .deck { width: 22%; background: #FFE0B2; display: flex; align-items: center; justify-content: center; }
+    .grid { flex: 1; display: flex; flex-wrap: wrap; align-content: center; justify-content: center; gap: 6px; padding: 6px; }
+    .card { background: #fff; border: 3px solid #E76F51; border-radius: 10px; width: 72px; height: 94px; }
+    .vignette { position: absolute; inset: 0; background: #2A9D8F; opacity: 0.18; z-index: 2; pointer-events: none; }
+    .vignette.party { background: #FFE66D; opacity: 0.28; }
+    .center {
+      position: absolute; inset: 70px 0 20px 0; z-index: 4;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none;
+    }
+    .duo, .squad { display: flex; align-items: flex-end; justify-content: center; gap: 8px; }
+    .pal { object-fit: contain; filter: drop-shadow(0 10px 8px rgba(0,0,0,0.22)); }
+    .word {
+      margin-top: 6px; padding: 8px 18px; border-radius: 16px;
+      background: rgba(255,253,249,0.92); border: 4px solid #1B4332;
+      font-weight: 900; color: #E76F51; font-size: 36px; letter-spacing: 1px;
+    }
+    .label { text-align: center; font-weight: 800; margin-top: 4px; color: #B7E4C7; }
+    .confetti { position: absolute; inset: 0; z-index: 3; pointer-events: none; overflow: hidden; }
+    .dot { position: absolute; width: 10px; height: 10px; border-radius: 2px; opacity: 0.9; }
+  </style>
+</head>
+<body>
+  <h1>Pal Squad — reward moment composites (app assets)</h1>
+
+  <p class="label">first-try correct</p>
+  <div class="stage" id="first-try"></div>
+
+  <p class="label">streak 5</p>
+  <div class="stage" id="streak-5"></div>
+
+  <p class="label">streak 10</p>
+  <div class="stage" id="streak-10"></div>
+
+  <p class="label">meter-full party (whole squad)</p>
+  <div class="stage" id="meter-full"></div>
+
+  <script>
+    const BASE = '../assets/rewards/pal-squad/';
+    const cards = Array.from({ length: 6 }, () => '<div class="card"></div>').join('');
+
+    function confetti(n = 40) {
+      const colors = ['#FF6B6B','#FFD166','#06D6A0','#118AB2','#9B5DE5','#FFF'];
+      let html = '<div class="confetti">';
+      for (let i = 0; i < n; i++) {
+        const c = colors[i % colors.length];
+        const left = Math.random() * 100;
+        const top = Math.random() * 100;
+        const rot = Math.random() * 360;
+        html += `<div class="dot" style="left:${left}%;top:${top}%;background:${c};transform:rotate(${rot}deg)"></div>`;
+      }
+      return html + '</div>';
+    }
+
+    function stage({ id, meterW, streak, filled, word, pals, party }) {
+      const el = document.getElementById(id);
+      const streakHtml = streak
+        ? `<div class="streak"><img class="face" src="${BASE}zoom-face.png" alt=""/>x${streak}</div>`
+        : '';
+      el.innerHTML = `
+        <div class="hud">
+          <div>
+            <div style="font-size:11px;font-weight:900">⭐ Party meter</div>
+            <div class="meter-row">
+              <img class="face" src="${BASE}zoom-face.png" alt="Zoom"/>
+              <div class="meter" style="width:${meterW}px"></div>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center">
+            ${streakHtml}
+            <div style="font-weight:800">${filled} of 10</div>
+          </div>
+        </div>
+        <div class="play">
+          <div class="deck"><div class="card" style="width:90px;height:117px"></div></div>
+          <div class="grid">${cards}</div>
+        </div>
+        <div class="vignette${party ? ' party' : ''}"></div>
+        ${confetti(party ? 70 : 45)}
+        <div class="center">
+          ${pals}
+          <div class="word">${word}</div>
+        </div>
+      `;
+    }
+
+    stage({
+      id: 'first-try',
+      meterW: 220,
+      streak: 0,
+      filled: 1,
+      word: 'AWESOME!',
+      pals: `<div class="duo">
+        <img class="pal" src="${BASE}zoom-cheer.png" style="height:148px" alt="Zoom"/>
+        <img class="pal" src="${BASE}pop-jump.png" style="height:108px" alt="Pop"/>
+      </div>`,
+    });
+
+    stage({
+      id: 'streak-5',
+      meterW: 220,
+      streak: 5,
+      filled: 5,
+      word: 'SUPER!',
+      pals: `<div class="duo">
+        <img class="pal" src="${BASE}zoom-celebration.png" style="height:164px" alt="Zoom"/>
+        <img class="pal" src="${BASE}gigi-dance.png" style="height:118px" alt="Gigi"/>
+      </div>`,
+    });
+
+    stage({
+      id: 'streak-10',
+      meterW: 220,
+      streak: 10,
+      filled: 8,
+      word: 'BOOM!',
+      pals: `<div class="duo">
+        <img class="pal" src="${BASE}zoom-celebration.png" style="height:176px" alt="Zoom"/>
+        <img class="pal" src="${BASE}wiggle-wow.png" style="height:126px" alt="Wiggle"/>
+      </div>`,
+    });
+
+    stage({
+      id: 'meter-full',
+      meterW: 220,
+      streak: 4,
+      filled: 0,
+      word: 'LET’S GO!',
+      party: true,
+      pals: `<div class="squad">
+        <img class="pal" src="${BASE}zoom-celebration.png" style="height:110px" alt="Zoom"/>
+        <img class="pal" src="${BASE}pop-dance.png" style="height:110px" alt="Pop"/>
+        <img class="pal" src="${BASE}gigi-jump.png" style="height:110px" alt="Gigi"/>
+        <img class="pal" src="${BASE}boba-cheer.png" style="height:110px" alt="Boba"/>
+        <img class="pal" src="${BASE}wiggle-dance.png" style="height:110px" alt="Wiggle"/>
+      </div>`,
+    });
+  </script>
+</body>
+</html>

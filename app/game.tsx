@@ -4,6 +4,7 @@ import {
   Text,
   View,
   Pressable,
+  Image,
   Animated,
   useWindowDimensions,
   findNodeHandle,
@@ -14,6 +15,7 @@ import {
 import { useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { COLORS, SPACING, FONT_SIZE, BORDER_RADIUS } from '../constants/theme';
+import { ZOOM_FACE } from '../assets/rewards/cast';
 import { useGameStore } from '../stores/gameStore';
 import { Card } from '../components/Card';
 import { DraggableCard } from '../components/DraggableCard';
@@ -319,7 +321,8 @@ export default function GameScreen() {
         <View style={styles.hudRight}>
           {currentStreak >= 3 && (
             <View style={styles.streakPill}>
-              <Text style={styles.streakPillText}>🔥 x{currentStreak}</Text>
+              <Image source={ZOOM_FACE} style={styles.streakFace} />
+              <Text style={styles.streakPillText}>x{currentStreak}</Text>
             </View>
           )}
           <Text style={styles.starsCount}>
@@ -501,12 +504,20 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   streakPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
     backgroundColor: '#E76F51',
-    paddingHorizontal: 12,
-    paddingVertical: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
     borderRadius: 12,
     borderWidth: 2,
     borderColor: '#FFF',
+  },
+  streakFace: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
   },
   streakPillText: {
     color: '#FFF',
