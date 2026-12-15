@@ -25,6 +25,10 @@ let rewardSound: Audio.Sound | null = null;
 let currentSoundId: SoundId = 'correct';
 /** Last applied rate — avoid awaiting setRateAsync on every correct (Android jank). */
 let appliedRate = 1;
+/** True while unload/replace is in flight — ignore play attempts. */
+let soundBusy = false;
+/** Bumped on every unload so in-flight play ops can bail. */
+let soundEpoch = 0;
 
 export async function loadSounds(soundId: SoundId = 'correct') {
   try {
@@ -34,17 +38,45 @@ export async function loadSounds(soundId: SoundId = 'correct') {
     });
 
     if (rewardSound && currentSoundId === soundId) return;
-    if (rewardSound) await rewardSound.unloadAsync();
+    soundBusy = true;
+    const epoch = ++soundEpoch;
+    if (rewardSound) {
+      try {
+        await rewardSound.stopAsync();
+      } catch {
+        /* already stopped */
+      }
+      try {
+        await rewardSound.unloadAsync();
+      } catch {
+        /* already unloaded */
+      }
+      rewardSound = null;
+    }
+    if (epoch !== soundEpoch) {
+      soundBusy = false;
+      return;
+    }
 
     const { sound } = await Audio.Sound.createAsync(
       SOUND_FILES[soundId],
       { shouldPlay: false, volume: INDEPENDENT_VOLUME, rate: 1.0, shouldCorrectPitch: false }
     );
+    if (epoch !== soundEpoch) {
+      try {
+        await sound.unloadAsync();
+      } catch {
+        /* ignore */
+      }
+      soundBusy = false;
+      return;
+    }
     rewardSound = sound;
     currentSoundId = soundId;
     appliedRate = 1;
+    soundBusy = false;
   } catch {
-    // Degrade gracefully
+    soundBusy = false;
   }
 }
 
@@ -55,35 +87,52 @@ export interface PlaySoundOpts {
 }
 
 /**
- * Play reward SFX ASAP — do not await volume/rate before starting playback.
- * Pitch climb is disabled; rate stays at 1.
+ * Play reward SFX ASAP. Guards against unload races (navigate mid-celebration).
  */
 export async function playRewardSound(opts: PlaySoundOpts = {}) {
+  const epoch = soundEpoch;
+  const sound = rewardSound;
+  if (!sound || soundBusy) return;
   try {
-    if (!rewardSound) return;
+    const status = await sound.getStatusAsync();
+    if (epoch !== soundEpoch || rewardSound !== sound) return;
+    if (!status.isLoaded) return;
+
     const volume = opts.volume ?? INDEPENDENT_VOLUME;
-    // Pitch climb off — never shift rate for streak.
     const rate = 1;
-    // Fire volume (and rate only if drifted) without blocking replay.
-    void rewardSound.setVolumeAsync(volume);
+    // Fire volume without awaiting — catch unload races (promise + sync).
+    void sound.setVolumeAsync(volume).catch(() => undefined);
     if (appliedRate !== rate) {
       appliedRate = rate;
-      void rewardSound.setRateAsync(rate, false);
+      void sound.setRateAsync(rate, false).catch(() => undefined);
     }
-    await rewardSound.replayAsync();
+    if (epoch !== soundEpoch || rewardSound !== sound) return;
+    const again = await sound.getStatusAsync();
+    if (epoch !== soundEpoch || rewardSound !== sound || !again.isLoaded) return;
+    await sound.replayAsync();
   } catch {
-    // Ignore playback errors
+    // Ignore playback / unload races
   }
 }
 
 export async function unloadSounds() {
+  soundBusy = true;
+  soundEpoch += 1;
+  const sound = rewardSound;
+  rewardSound = null;
+  appliedRate = 1;
   try {
-    if (rewardSound) {
-      await rewardSound.unloadAsync();
+    if (sound) {
+      try {
+        await sound.stopAsync();
+      } catch {
+        /* ignore */
+      }
+      await sound.unloadAsync();
     }
-    rewardSound = null;
-    appliedRate = 1;
   } catch {
     // Ignore unload errors
+  } finally {
+    soundBusy = false;
   }
 }

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { Image, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Image, StyleSheet, Text, View, useWindowDimensions, type View as RNView } from 'react-native';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -10,8 +10,10 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { PAL_SQUAD_IMAGES, type CharacterId } from '../../assets/rewards/cast';
+import { SQUAD } from '../../assets/rewards/castMeta';
+import { getStampSlotCenter } from '../../utils/stampSlotLayout';
 import { ConfettiCannons } from './ConfettiCannons';
-import { STAMP_ROW_HEIGHT } from './StampRow';
+import { STAMP_ROW_HEIGHT, STAMP_SLOT_SIZE } from './StampRow';
 import { useReduceMotion } from '../../utils/reduceMotion';
 
 const PAL_LABEL: Record<CharacterId, string> = {
@@ -33,8 +35,8 @@ interface PalStampRevealProps {
 }
 
 /**
- * Party Present reveal: LARGE single Pal + NEW!, confetti, bounce/slam into stamp slot.
- * No 5-character BOOM / horn / explosion pile — readable for kids.
+ * Party Present reveal: Pal sized like normal celebrations, then flies
+ * straight into THAT Pal's stamp silhouette (not the row center).
  */
 export function PalStampReveal({
   character,
@@ -45,12 +47,15 @@ export function PalStampReveal({
   const { width, height } = useWindowDimensions();
   const reduceMotion = useReduceMotion();
   const short = Math.min(width, height);
-  const size = Math.round(short * 0.52);
+  // Match normal celebration lead scale (~0.38–0.42 of shorter edge).
+  const size = Math.round(short * 0.4);
   const source = PAL_SQUAD_IMAGES[character].cheer ?? PAL_SQUAD_IMAGES.zoom.cheer!;
+  const rootRef = useRef<RNView | null>(null);
 
   const opacity = useSharedValue(0);
   const scale = useSharedValue(0.35);
-  const translateY = useSharedValue(-height * 0.06);
+  const translateX = useSharedValue(0);
+  const translateY = useSharedValue(-height * 0.04);
   const labelOpacity = useSharedValue(0);
   const completeOpacity = useSharedValue(0);
   const landed = useRef(false);
@@ -74,69 +79,102 @@ export function PalStampReveal({
 
     const appearMs = reduceMotion ? 100 : 220;
     const holdMs = reduceMotion ? 350 : rowComplete ? 1100 : 900;
-    const flyMs = reduceMotion ? 180 : 620;
+    const flyMs = reduceMotion ? 180 : 640;
     const settleMs = reduceMotion ? 100 : 380;
     const completeHoldMs = rowComplete ? (reduceMotion ? 400 : 1200) : 0;
+    const landScale = Math.max(0.22, STAMP_SLOT_SIZE / size);
 
-    const flyDistance = height * 0.48 - STAMP_ROW_HEIGHT * 0.55;
-    const landScale = Math.max(0.26, 52 / size);
+    let landTimer: ReturnType<typeof setTimeout> | null = null;
+    let doneTimer: ReturnType<typeof setTimeout> | null = null;
+    let cancelled = false;
 
-    opacity.value = withTiming(1, { duration: appearMs });
-    // Big entrance bounce
-    scale.value = withSequence(
-      withSpring(reduceMotion ? 1 : 1.18, { damping: 7, stiffness: 130 }),
-      withSpring(1, { damping: 10, stiffness: 140 })
-    );
-    translateY.value = withSpring(0, { damping: 12, stiffness: 120 });
-    labelOpacity.value = withDelay(
-      appearMs,
-      withTiming(1, { duration: 180 })
-    );
+    const runFly = (originX: number, originY: number) => {
+      if (cancelled) return;
+      const slot = getStampSlotCenter(character);
+      // Fallback: that Pal's index across the bottom strip when measure missed.
+      const idx = Math.max(0, SQUAD.indexOf(character));
+      const fallbackX = width * ((idx + 0.5) / SQUAD.length);
+      const targetX = slot?.x ?? fallbackX;
+      const targetY = slot?.y ?? height - STAMP_ROW_HEIGHT / 2;
+      const dx = targetX - originX;
+      const dy = targetY - originY;
 
-    const flyStart = appearMs + holdMs;
-    translateY.value = withDelay(
-      flyStart,
-      withTiming(flyDistance, {
-        duration: flyMs,
-        easing: Easing.inOut(Easing.cubic),
-      })
-    );
-    scale.value = withDelay(
-      flyStart,
-      withSequence(
-        withTiming(landScale * 1.15, { duration: flyMs * 0.7 }),
-        withSpring(landScale, { damping: 8, stiffness: 200 })
-      )
-    );
-    labelOpacity.value = withDelay(
-      flyStart,
-      withTiming(0, { duration: Math.min(200, flyMs / 2) })
-    );
+      opacity.value = withTiming(1, { duration: appearMs });
+      scale.value = withSequence(
+        withSpring(reduceMotion ? 1 : 1.14, { damping: 7, stiffness: 130 }),
+        withSpring(1, { damping: 10, stiffness: 140 })
+      );
+      translateX.value = 0;
+      translateY.value = withSpring(0, { damping: 12, stiffness: 120 });
+      labelOpacity.value = withDelay(appearMs, withTiming(1, { duration: 180 }));
 
-    const landAt = flyStart + flyMs;
-    const landTimer = setTimeout(() => {
-      markLanded();
-      if (rowComplete) {
-        completeOpacity.value = withSequence(
-          withTiming(1, { duration: 160 }),
-          withTiming(1, { duration: completeHoldMs }),
-          withTiming(0, { duration: 180 })
-        );
-      }
-    }, landAt);
+      const flyStart = appearMs + holdMs;
+      translateX.value = withDelay(
+        flyStart,
+        withTiming(dx, { duration: flyMs, easing: Easing.inOut(Easing.cubic) })
+      );
+      translateY.value = withDelay(
+        flyStart,
+        withTiming(dy, { duration: flyMs, easing: Easing.inOut(Easing.cubic) })
+      );
+      scale.value = withDelay(
+        flyStart,
+        withSequence(
+          withTiming(landScale * 1.12, { duration: flyMs * 0.7 }),
+          withSpring(landScale, { damping: 8, stiffness: 200 })
+        )
+      );
+      labelOpacity.value = withDelay(
+        flyStart,
+        withTiming(0, { duration: Math.min(200, flyMs / 2) })
+      );
 
-    const doneAt = landAt + settleMs + completeHoldMs + (rowComplete ? 180 : 60);
-    const doneTimer = setTimeout(markDone, doneAt);
+      const landAt = flyStart + flyMs;
+      landTimer = setTimeout(() => {
+        markLanded();
+        if (rowComplete) {
+          completeOpacity.value = withSequence(
+            withTiming(1, { duration: 160 }),
+            withTiming(1, { duration: completeHoldMs }),
+            withTiming(0, { duration: 180 })
+          );
+        }
+      }, landAt);
+
+      const doneAt = landAt + settleMs + completeHoldMs + (rowComplete ? 180 : 60);
+      doneTimer = setTimeout(markDone, doneAt);
+    };
+
+    // Origin = overlay center in window coords (matches measureInWindow slot targets).
+    const measureAndFly = () => {
+      rootRef.current?.measureInWindow((x, y, w, h) => {
+        if (cancelled) return;
+        if (w > 0 && h > 0) {
+          runFly(x + w / 2, y + h / 2);
+        } else {
+          runFly(width / 2, height / 2);
+        }
+      });
+    };
+
+    // Layout may not be ready on first paint.
+    const kick = requestAnimationFrame(measureAndFly);
 
     return () => {
-      clearTimeout(landTimer);
-      clearTimeout(doneTimer);
+      cancelled = true;
+      cancelAnimationFrame(kick);
+      if (landTimer) clearTimeout(landTimer);
+      if (doneTimer) clearTimeout(doneTimer);
     };
-  }, [character, rowComplete, reduceMotion, height, size]);
+  }, [character, rowComplete, reduceMotion, height, width, size]);
 
   const palStyle = useAnimatedStyle(() => ({
     opacity: opacity.value,
-    transform: [{ translateY: translateY.value }, { scale: scale.value }],
+    transform: [
+      { translateX: translateX.value },
+      { translateY: translateY.value },
+      { scale: scale.value },
+    ],
   }));
 
   const labelStyle = useAnimatedStyle(() => ({
@@ -150,7 +188,7 @@ export function PalStampReveal({
   }));
 
   return (
-    <View style={styles.root} pointerEvents="none">
+    <View ref={rootRef} style={styles.root} pointerEvents="none" collapsable={false}>
       {!reduceMotion && (
         <ConfettiCannons
           count={rowComplete ? 22 : 18}

@@ -14,9 +14,16 @@ import { useRouter } from 'expo-router';
 import { COLORS, SPACING, FONT_SIZE, BORDER_RADIUS } from '../constants/theme';
 import { useAuthStore } from '../stores/authStore';
 import { useProfileStore } from '../stores/profileStore';
-import { useGameStore, LockedAdminConfig } from '../stores/gameStore';
+import { useGameStore, LockedAdminConfig, type SessionLengthGoal } from '../stores/gameStore';
 import { supabase } from '../utils/supabase';
 import { CardDefinition } from '../constants/cards';
+import { loadSessionLengthGoal, saveSessionLengthGoal } from '../utils/sessionLengthStore';
+
+const SESSION_LENGTH_OPTIONS: { value: SessionLengthGoal; label: string }[] = [
+  { value: 20, label: '20' },
+  { value: 100, label: '100' },
+  { value: 'endless', label: 'Endless' },
+];
 
 interface Preset {
   id: string;
@@ -43,6 +50,26 @@ export default function HomeScreen() {
   const [launching, setLaunching]               = useState(false);
   const [presets, setPresets]                   = useState<Preset[]>([]);
   const [showPresetPicker, setShowPresetPicker] = useState(false);
+  const sessionLengthGoal = useGameStore((s) => s.sessionLengthGoal);
+  const setSessionLengthGoal = useGameStore((s) => s.setSessionLengthGoal);
+
+  useEffect(() => {
+    let alive = true;
+    void loadSessionLengthGoal().then((goal) => {
+      if (alive) setSessionLengthGoal(goal);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [setSessionLengthGoal]);
+
+  const pickSessionLength = useCallback(
+    (goal: SessionLengthGoal) => {
+      setSessionLengthGoal(goal);
+      void saveSessionLengthGoal(goal);
+    },
+    [setSessionLengthGoal]
+  );
 
   const patientProfiles = profiles.filter((p) => p.role === 'patient');
   const activePreset    = presets.find((p) => p.is_active) ?? presets[0] ?? null;
@@ -239,6 +266,31 @@ export default function HomeScreen() {
                 );
               })}
             </ScrollView>
+
+            {/* Session length — clinic default 20; 100 / Endless for demos */}
+            <View style={styles.lengthRow}>
+              <Text style={[styles.sectionLabel, tight && { fontSize: 10 }]}>Length</Text>
+              <View style={styles.lengthChips}>
+                {SESSION_LENGTH_OPTIONS.map((opt) => {
+                  const active = sessionLengthGoal === opt.value;
+                  return (
+                    <Pressable
+                      key={String(opt.value)}
+                      style={[
+                        styles.lengthChip,
+                        tight && { height: 30, paddingHorizontal: SPACING.sm },
+                        active && styles.lengthChipActive,
+                      ]}
+                      onPress={() => pickSessionLength(opt.value)}
+                    >
+                      <Text style={[styles.lengthChipText, active && styles.lengthChipTextActive]}>
+                        {opt.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
 
             {/* Play button */}
             <Pressable
@@ -467,6 +519,41 @@ const styles = StyleSheet.create({
   },
   profileNameActive: { color: COLORS.orange },
   activeDot: { fontSize: 8, color: COLORS.orange },
+  // ── Session length ────────────────────────────────────────
+  lengthRow: {
+    alignSelf: 'stretch',
+    alignItems: 'center',
+    gap: 6,
+  },
+  lengthChips: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: SPACING.xs,
+    flexWrap: 'wrap',
+  },
+  lengthChip: {
+    height: 36,
+    paddingHorizontal: SPACING.md,
+    borderRadius: BORDER_RADIUS.round,
+    borderWidth: 2,
+    borderColor: COLORS.cardBorder,
+    backgroundColor: COLORS.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  lengthChipActive: {
+    borderColor: COLORS.orange,
+    backgroundColor: COLORS.orangeLight,
+  },
+  lengthChipText: {
+    fontSize: FONT_SIZE.sm,
+    fontWeight: '800',
+    color: COLORS.text,
+  },
+  lengthChipTextActive: {
+    color: COLORS.orange,
+  },
   // ── Play button ───────────────────────────────────────────
   playBtn: {
     flexDirection: 'row',

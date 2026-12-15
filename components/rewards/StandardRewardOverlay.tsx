@@ -184,6 +184,7 @@ export function StandardRewardOverlay({
   const burstSize = short * (reduceMotion ? 0.35 : plan.centerMilestoneBurst ? 0.55 : 0.7);
   const showMatchFx = showMatchJuice && !reduceMotion;
 
+  // Full-screen overlay (no draw-pile padding). Mounted at game root.
   return (
     <View style={styles.overlay} pointerEvents="box-none">
       <View style={StyleSheet.absoluteFill} pointerEvents="none">
@@ -220,12 +221,7 @@ export function StandardRewardOverlay({
         )}
 
         {showMatchJuice && (
-          <View
-            style={[
-              styles.centerColumn,
-              { paddingLeft: Math.round(width * 0.22), paddingRight: 8 },
-            ]}
-          >
+          <View style={styles.centerColumn}>
             <View style={styles.duoRow}>
               {plan.lead && (
                 <PalSquadActor

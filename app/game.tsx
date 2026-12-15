@@ -62,11 +62,12 @@ export default function GameScreen() {
   const { width: screenW, height: screenH } = useWindowDimensions();
   const {
     exampleCards, drawPile, currentDrawIndex, matchedIds, fadedCardIds,
-    gameComplete, numberOfPairs, gameMode,
+    gameComplete, numberOfPairs, gameMode, sessionLengthGoal,
     totalCorrect, totalIncorrect, currentStreak, infiniteConfig, showLabels,
     isShuffling, attemptMatch, advanceToNextCard, completeShuffle, endShuffle,
-    clearResult, resetGame, profileId, logPresentOpen,
+    clearResult, resetGame, profileId, logPresentOpen, completePendingSession,
   } = useGameStore();
+  const isEndless = sessionLengthGoal === 'endless';
 
   const cardRefs   = useRef<Record<string, React.Component | null>>({});
   const cardRects  = useRef<Record<string, AbsoluteRect>>({});
@@ -226,10 +227,22 @@ export default function GameScreen() {
 
   const flushPendingAdvance = useCallback(() => {
     clearResult();
+    const endPending = useGameStore.getState().pendingSessionEnd;
+    // Last trial of the session: finish celebration first, then go to results.
+    // Never advance / navigate while juice (or Present) is still up.
+    if (endPending) {
+      pendingAdvanceRef.current = false;
+      completePendingSession();
+      return;
+    }
     if (!pendingAdvanceRef.current) return;
     pendingAdvanceRef.current = false;
     advanceToNextCard();
-  }, [advanceToNextCard, clearResult]);
+    // Standard mode may set pendingSessionEnd inside advanceToNextCard.
+    if (useGameStore.getState().pendingSessionEnd) {
+      completePendingSession();
+    }
+  }, [advanceToNextCard, clearResult, completePendingSession]);
 
   const clearRewardOverlay = useCallback(() => {
     // Full Pokedex row → bigger payoff already played; reset silhouettes for next cycle.
@@ -245,7 +258,7 @@ export default function GameScreen() {
     setSlamStampId(null);
     // Critical: bump dragEpoch + clear dragging so PanResponder remounts after meter-full.
     setInteraction((s) => endOverlay(s));
-    // Card swap waited through the whole reward (incl. Present bonus).
+    // Card swap / results waited through the whole reward (incl. Present bonus).
     flushPendingAdvance();
   }, [markRowComplete, profileId, flushPendingAdvance]);
 
@@ -393,6 +406,19 @@ export default function GameScreen() {
     router.replace('/');
   };
 
+  /** Endless: therapist ends session → finish any juice first, then results. */
+  const handleEndSession = useCallback(() => {
+    const state = useGameStore.getState();
+    if (!state.gameStarted || state.gameComplete) return;
+    if (!state.sessionFinalized) state.finalizeSession();
+    if (activePlan) {
+      useGameStore.setState({ pendingSessionEnd: true });
+      return;
+    }
+    useGameStore.setState({ pendingSessionEnd: true });
+    completePendingSession();
+  }, [activePlan, completePendingSession]);
+
   const meterTrackW = Math.max(140, Math.min(screenW * 0.38, 280));
 
   return (
@@ -468,6 +494,16 @@ export default function GameScreen() {
           <Pressable onPress={handleExit} style={styles.exitButton}>
             <Text style={styles.exitText}>✕</Text>
           </Pressable>
+          {isEndless && (
+            <Pressable
+              onPress={handleEndSession}
+              style={styles.endSessionBtn}
+              accessibilityRole="button"
+              accessibilityLabel="End session"
+            >
+              <Text style={styles.endSessionText}>End</Text>
+            </Pressable>
+          )}
           <Text style={styles.deckLabel}>Draw Pile</Text>
           <View
             style={[styles.deckStack, dragging && styles.deckStackDragging]}
@@ -502,7 +538,11 @@ export default function GameScreen() {
           <View style={styles.counter}>
             {gameMode === 'infinite' ? (
               <>
-                <Text style={styles.counterText}>{totalCorrect}/{infiniteConfig.targetCorrect}</Text>
+                <Text style={styles.counterText}>
+                  {isEndless
+                    ? String(totalCorrect)
+                    : `${totalCorrect}/${infiniteConfig.targetCorrect}`}
+                </Text>
                 <Text style={styles.counterLabel}>correct</Text>
               </>
             ) : (
@@ -512,7 +552,7 @@ export default function GameScreen() {
               </>
             )}
           </View>
-          {gameMode === 'infinite' && totalIncorrect > 0 && (
+          {gameMode === 'infinite' && !isEndless && totalIncorrect > 0 && (
             <View style={[styles.counter, { backgroundColor: COLORS.coral, marginTop: SPACING.xs }]}>
               <Text style={styles.counterText}>{totalIncorrect}/{infiniteConfig.maxIncorrect}</Text>
               <Text style={styles.counterLabel}>misses</Text>
@@ -695,6 +735,24 @@ const styles = StyleSheet.create({
     zIndex: 30,
   },
   exitText: { fontSize: 16, color: COLORS.textInverse, fontWeight: 'bold' },
+  endSessionBtn: {
+    position: 'absolute',
+    top: SPACING.xs,
+    right: SPACING.xs,
+    paddingHorizontal: 10,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: COLORS.orange,
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 3,
+    zIndex: 30,
+  },
+  endSessionText: {
+    fontSize: FONT_SIZE.xs,
+    fontWeight: '900',
+    color: COLORS.textInverse,
+  },
   deckLabel: {
     fontSize: FONT_SIZE.sm, fontWeight: '800', color: COLORS.orange,
     marginBottom: SPACING.sm, textTransform: 'uppercase', letterSpacing: 1,

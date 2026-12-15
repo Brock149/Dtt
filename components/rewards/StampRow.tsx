@@ -1,5 +1,5 @@
-import React, { useEffect } from 'react';
-import { Image, StyleSheet, View } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { Image, StyleSheet, View, type View as RNView } from 'react-native';
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -12,9 +12,12 @@ import {
   SQUAD,
   type CharacterId,
 } from '../../assets/rewards/cast';
+import { setStampSlotRect } from '../../utils/stampSlotLayout';
 import { useReduceMotion } from '../../utils/reduceMotion';
 
 export const STAMP_ROW_HEIGHT = 54;
+export const STAMP_SLOT_SIZE = 44;
+export const STAMP_SLOT_GAP = 10;
 
 interface StampRowProps {
   /** Pals whose silhouettes are filled this cycle. */
@@ -37,7 +40,18 @@ function Slot({
   const reduceMotion = useReduceMotion();
   const scale = useSharedValue(1);
   const spark = useSharedValue(0);
+  const ref = useRef<RNView | null>(null);
   const source = PAL_SQUAD_IMAGES[id].cheer ?? PAL_SQUAD_IMAGES.zoom.cheer!;
+
+  const publishLayout = () => {
+    ref.current?.measureInWindow((x, y, w, h) => {
+      if (w > 0 && h > 0) setStampSlotRect(id, { x, y, width: w, height: h });
+    });
+  };
+
+  useEffect(() => {
+    publishLayout();
+  }, [id, got]);
 
   useEffect(() => {
     if (!slam) return;
@@ -64,7 +78,11 @@ function Slot({
   }));
 
   return (
-    <Animated.View style={[styles.slot, { width: size, height: size }, anim]}>
+    <Animated.View
+      ref={ref as never}
+      style={[styles.slot, { width: size, height: size }, anim]}
+      onLayout={publishLayout}
+    >
       {got ? (
         <Image source={source} style={{ width: size, height: size }} resizeMode="contain" />
       ) : (
@@ -90,7 +108,7 @@ function Slot({
  * Sits in a thin bottom strip — does not cover cards.
  */
 export function StampRow({ filled, slamId = null }: StampRowProps) {
-  const size = 44;
+  const size = STAMP_SLOT_SIZE;
 
   return (
     <View style={styles.row} pointerEvents="none">
@@ -113,7 +131,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 10,
+    gap: STAMP_SLOT_GAP,
     paddingHorizontal: 12,
     backgroundColor: 'rgba(255,243,224,0.92)',
     borderTopWidth: 2,

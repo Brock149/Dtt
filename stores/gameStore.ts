@@ -23,6 +23,9 @@ export interface DrawCard {
 export const FADE_OPTIONS = [25, 50, 75] as const;
 export type GameMode = 'standard' | 'infinite';
 
+/** Therapist/demo session length — overlays preset infinite_goal on play. */
+export type SessionLengthGoal = 20 | 100 | 'endless';
+
 export interface InfiniteConfig {
   targetCorrect: number;
   maxIncorrect: number;
@@ -58,6 +61,8 @@ interface GameState {
   activePresetName: string | null;
   gameMode: GameMode;
   infiniteConfig: InfiniteConfig;
+  /** Home picker: 20 (clinic default), 100, or endless until Exit. */
+  sessionLengthGoal: SessionLengthGoal;
 
   exampleCards: ExampleCard[];
   drawPile: DrawCard[];
@@ -78,6 +83,11 @@ interface GameState {
   lastResult: 'correct' | 'incorrect' | null;
   gameStarted: boolean;
   gameComplete: boolean;
+  /**
+   * Session should end after the current celebration (incl. Present) finishes.
+   * Prevents navigating to results / unloading audio mid-juice.
+   */
+  pendingSessionEnd: boolean;
 
   sessionId: string | null;
   /** True after finalize was queued/sent — blocks duplicate finalize spam. */
@@ -103,6 +113,9 @@ interface GameState {
   setActivePreset: (id: string | null, name: string | null) => void;
   setGameMode: (mode: GameMode) => void;
   setInfiniteConfig: (config: Partial<InfiniteConfig>) => void;
+  setSessionLengthGoal: (goal: SessionLengthGoal) => void;
+  /** Mark round complete after celebration — navigates to results. */
+  completePendingSession: () => void;
   setShuffleMode: (v: boolean) => void;
   completeShuffle: () => void;
   endShuffle: () => void;
@@ -294,6 +307,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   activePresetName: null,
   gameMode: 'standard' as GameMode,
   infiniteConfig: { targetCorrect: 20, maxIncorrect: 5 },
+  sessionLengthGoal: 20,
 
   exampleCards: [],
   drawPile: [],
@@ -314,6 +328,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   lastResult: null,
   gameStarted: false,
   gameComplete: false,
+  pendingSessionEnd: false,
 
   sessionId: null,
   sessionFinalized: false,
@@ -336,6 +351,13 @@ export const useGameStore = create<GameState>((set, get) => ({
   setGameMode: (mode) => set({ gameMode: mode }),
   setInfiniteConfig: (config) =>
     set((state) => ({ infiniteConfig: { ...state.infiniteConfig, ...config } })),
+  setSessionLengthGoal: (goal) => set({ sessionLengthGoal: goal }),
+  completePendingSession: () => {
+    const { pendingSessionEnd, sessionFinalized } = get();
+    if (!pendingSessionEnd) return;
+    if (!sessionFinalized) get().finalizeSession();
+    set({ gameComplete: true, pendingSessionEnd: false, lastResult: null });
+  },
   setShuffleMode: (v) => set({ shuffleMode: v }),
   completeShuffle: () => {
     // Commit the new card order but keep isShuffling=true until the
@@ -352,8 +374,27 @@ export const useGameStore = create<GameState>((set, get) => ({
     const numberOfPairs = customCards.length > 0
       ? Math.min(requestedPairs, customCards.length)
       : requestedPairs;
+    const { sessionLengthGoal } = get();
+    // Session-length picker overlays clinic preset for demos / longer play.
+    const lengthOverride =
+      sessionLengthGoal === 100 || sessionLengthGoal === 'endless';
+    const gameMode: GameMode = lengthOverride
+      ? 'infinite'
+      : (config.game_mode ?? 'standard');
+    const targetCorrect =
+      sessionLengthGoal === 'endless'
+        ? Number.MAX_SAFE_INTEGER
+        : sessionLengthGoal === 100
+          ? 100
+          : (config.infinite_goal ?? 20);
+    const maxIncorrect =
+      sessionLengthGoal === 'endless'
+        ? 9999
+        : sessionLengthGoal === 100
+          ? 40
+          : 5;
     set({
-      gameMode: config.game_mode ?? 'standard',
+      gameMode,
       numberOfPairs,
       messy: {
         enabled: config.messy ?? false,
@@ -367,8 +408,8 @@ export const useGameStore = create<GameState>((set, get) => ({
       cardsLeftAfterIncorrect: config.cards_left_after_incorrect ?? 1,
       stepDownOnRepeatMiss: config.step_down_on_repeat_miss !== false,
       infiniteConfig: {
-        targetCorrect: config.infinite_goal ?? 20,
-        maxIncorrect: 5,
+        targetCorrect,
+        maxIncorrect,
       },
     });
   },
@@ -378,7 +419,19 @@ export const useGameStore = create<GameState>((set, get) => ({
     const {
       themeId, customDatasetId, customCards, numberOfPairs, messy, fadePercentage,
       profileId, gameMode, shuffleMode, activePresetId, activePresetName,
+      sessionLengthGoal, infiniteConfig,
     } = get();
+
+    // Re-apply length override in case Play Again skipped applyLockedConfig.
+    let mode = gameMode;
+    let inf = { ...infiniteConfig };
+    if (sessionLengthGoal === 100) {
+      mode = 'infinite';
+      inf = { targetCorrect: 100, maxIncorrect: 40 };
+    } else if (sessionLengthGoal === 'endless') {
+      mode = 'infinite';
+      inf = { targetCorrect: Number.MAX_SAFE_INTEGER, maxIncorrect: 9999 };
+    }
 
     let allAvailable: CardDefinition[];
     if (customDatasetId && customCards.length > 0) {
@@ -388,7 +441,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       allAvailable = theme.cards;
     }
 
-    const maxPairs = gameMode === 'infinite' ? Math.min(numberOfPairs, allAvailable.length) : numberOfPairs;
+    const maxPairs = mode === 'infinite' ? Math.min(numberOfPairs, allAvailable.length) : numberOfPairs;
     const capped = Math.min(maxPairs, allAvailable.length);
     const selected = shuffle(allAvailable).slice(0, capped);
 
@@ -399,11 +452,11 @@ export const useGameStore = create<GameState>((set, get) => ({
       }))
     );
 
-    const drawPile: DrawCard[] = gameMode === 'infinite'
+    const drawPile: DrawCard[] = mode === 'infinite'
       ? [{ definition: exampleCards[Math.floor(Math.random() * exampleCards.length)].definition }]
       : shuffle(selected.map((card) => ({ definition: card })));
 
-    const cardPool = gameMode === 'infinite'
+    const cardPool = mode === 'infinite'
       ? shuffle(allAvailable)
       : shuffle(allAvailable).filter((c) => !selected.find((s) => s.id === c.id));
 
@@ -413,6 +466,8 @@ export const useGameStore = create<GameState>((set, get) => ({
     // local UUID that didn't exist in game_sessions and silently failed.
     resetRewardSession();
     set({
+      gameMode: mode,
+      infiniteConfig: inf,
       exampleCards,
       drawPile,
       cardPool,
@@ -421,6 +476,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       matchedIds: [],
       fadedCardIds: [],
       effectiveDeckSize: numberOfPairs,
+      pendingSessionEnd: false,
       attempts: 0,
       correctFirstTry: 0,
       totalCorrect: 0,
@@ -448,7 +504,7 @@ export const useGameStore = create<GameState>((set, get) => ({
         const sessionArgs = {
           p_profile_id:     profileId,
           p_dataset_id:     customDatasetId,
-          p_game_mode:      gameMode,
+          p_game_mode:      mode,
           p_num_pairs:      capped,
           p_messy:          messy.enabled,
           p_messy_tilt:     messy.slightTilt,
@@ -525,9 +581,10 @@ export const useGameStore = create<GameState>((set, get) => ({
       recordEvent(sessionId, isFirstAttempt ? 'correct' : 'correct_after_error', stimulusId, responseTime, newStreak, stimulusLabel);
       syncProgress(sessionId, newTotalCorrect, totalIncorrect, newCorrectFirstTry, newLongest, effectiveDeckSize);
 
+      // Defer results navigation until celebration (and Present) finish.
       if (gameMode === 'infinite' && newTotalCorrect >= infiniteConfig.targetCorrect) {
         get().finalizeSession();
-        set({ gameComplete: true });
+        set({ pendingSessionEnd: true });
       }
     } else {
       const newTotalIncorrect    = totalIncorrect + 1;
@@ -550,7 +607,7 @@ export const useGameStore = create<GameState>((set, get) => ({
 
       if (gameMode === 'infinite' && newTotalIncorrect >= infiniteConfig.maxIncorrect) {
         get().finalizeSession();
-        set({ gameComplete: true, lastResult: 'incorrect' });
+        set({ pendingSessionEnd: true, lastResult: 'incorrect' });
         return 'incorrect';
       }
 
@@ -628,7 +685,14 @@ export const useGameStore = create<GameState>((set, get) => ({
       const nextIndex = currentDrawIndex + 1;
       if (nextIndex >= drawPile.length) {
         get().finalizeSession();
-        set({ gameComplete: true, lastResult: null, fadedCardIds: [], currentCardHadError: false, wrongsOnCurrentCard: 0, effectiveDeckSize: numberOfPairs });
+        set({
+          pendingSessionEnd: true,
+          lastResult: null,
+          fadedCardIds: [],
+          currentCardHadError: false,
+          wrongsOnCurrentCard: 0,
+          effectiveDeckSize: numberOfPairs,
+        });
       } else {
         set({ currentDrawIndex: nextIndex, lastResult: null, fadedCardIds: [], currentCardHadError: false, wrongsOnCurrentCard: 0, effectiveDeckSize: numberOfPairs, cardShownAt: Date.now() });
       }
@@ -637,7 +701,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     // Trigger shuffle animation if enabled — game.tsx drives the actual reorder.
     // Skip if an animation is already in flight to avoid race conditions
     // (phantom second-redistribution glitch).
-    if (get().shuffleMode && !get().gameComplete && !get().isShuffling) {
+    if (get().shuffleMode && !get().gameComplete && !get().pendingSessionEnd && !get().isShuffling) {
       const shuffled = shuffle([...get().exampleCards]);
       set({ isShuffling: true, pendingShuffleOrder: shuffled });
     }
@@ -782,6 +846,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       pendingShuffleOrder: [],
       gameStarted: false,
       gameComplete: false,
+      pendingSessionEnd: false,
       sessionId: null,
       sessionFinalized: false,
       cardShownAt: 0,
