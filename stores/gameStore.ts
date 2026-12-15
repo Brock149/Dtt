@@ -23,9 +23,6 @@ export interface DrawCard {
 export const FADE_OPTIONS = [25, 50, 75] as const;
 export type GameMode = 'standard' | 'infinite';
 
-/** Therapist/demo session length — overlays preset infinite_goal on play. */
-export type SessionLengthGoal = 20 | 100 | 'endless';
-
 export interface InfiniteConfig {
   targetCorrect: number;
   maxIncorrect: number;
@@ -61,8 +58,6 @@ interface GameState {
   activePresetName: string | null;
   gameMode: GameMode;
   infiniteConfig: InfiniteConfig;
-  /** Home picker: 20 (clinic default), 100, or endless until Exit. */
-  sessionLengthGoal: SessionLengthGoal;
 
   exampleCards: ExampleCard[];
   drawPile: DrawCard[];
@@ -113,7 +108,6 @@ interface GameState {
   setActivePreset: (id: string | null, name: string | null) => void;
   setGameMode: (mode: GameMode) => void;
   setInfiniteConfig: (config: Partial<InfiniteConfig>) => void;
-  setSessionLengthGoal: (goal: SessionLengthGoal) => void;
   /** Mark round complete after celebration — navigates to results. */
   completePendingSession: () => void;
   setShuffleMode: (v: boolean) => void;
@@ -307,7 +301,6 @@ export const useGameStore = create<GameState>((set, get) => ({
   activePresetName: null,
   gameMode: 'standard' as GameMode,
   infiniteConfig: { targetCorrect: 20, maxIncorrect: 5 },
-  sessionLengthGoal: 20,
 
   exampleCards: [],
   drawPile: [],
@@ -351,7 +344,6 @@ export const useGameStore = create<GameState>((set, get) => ({
   setGameMode: (mode) => set({ gameMode: mode }),
   setInfiniteConfig: (config) =>
     set((state) => ({ infiniteConfig: { ...state.infiniteConfig, ...config } })),
-  setSessionLengthGoal: (goal) => set({ sessionLengthGoal: goal }),
   completePendingSession: () => {
     const { pendingSessionEnd, sessionFinalized } = get();
     if (!pendingSessionEnd) return;
@@ -374,27 +366,9 @@ export const useGameStore = create<GameState>((set, get) => ({
     const numberOfPairs = customCards.length > 0
       ? Math.min(requestedPairs, customCards.length)
       : requestedPairs;
-    const { sessionLengthGoal } = get();
-    // Session-length picker overlays clinic preset for demos / longer play.
-    const lengthOverride =
-      sessionLengthGoal === 100 || sessionLengthGoal === 'endless';
-    const gameMode: GameMode = lengthOverride
-      ? 'infinite'
-      : (config.game_mode ?? 'standard');
-    const targetCorrect =
-      sessionLengthGoal === 'endless'
-        ? Number.MAX_SAFE_INTEGER
-        : sessionLengthGoal === 100
-          ? 100
-          : (config.infinite_goal ?? 20);
-    const maxIncorrect =
-      sessionLengthGoal === 'endless'
-        ? 9999
-        : sessionLengthGoal === 100
-          ? 40
-          : 5;
+    // Session length comes from DTT Admin preset only (infinite_goal / game_mode).
     set({
-      gameMode,
+      gameMode: config.game_mode ?? 'standard',
       numberOfPairs,
       messy: {
         enabled: config.messy ?? false,
@@ -408,8 +382,8 @@ export const useGameStore = create<GameState>((set, get) => ({
       cardsLeftAfterIncorrect: config.cards_left_after_incorrect ?? 1,
       stepDownOnRepeatMiss: config.step_down_on_repeat_miss !== false,
       infiniteConfig: {
-        targetCorrect,
-        maxIncorrect,
+        targetCorrect: config.infinite_goal ?? 20,
+        maxIncorrect: 5,
       },
     });
   },
@@ -419,19 +393,9 @@ export const useGameStore = create<GameState>((set, get) => ({
     const {
       themeId, customDatasetId, customCards, numberOfPairs, messy, fadePercentage,
       profileId, gameMode, shuffleMode, activePresetId, activePresetName,
-      sessionLengthGoal, infiniteConfig,
     } = get();
 
-    // Re-apply length override in case Play Again skipped applyLockedConfig.
-    let mode = gameMode;
-    let inf = { ...infiniteConfig };
-    if (sessionLengthGoal === 100) {
-      mode = 'infinite';
-      inf = { targetCorrect: 100, maxIncorrect: 40 };
-    } else if (sessionLengthGoal === 'endless') {
-      mode = 'infinite';
-      inf = { targetCorrect: Number.MAX_SAFE_INTEGER, maxIncorrect: 9999 };
-    }
+    const mode = gameMode;
 
     let allAvailable: CardDefinition[];
     if (customDatasetId && customCards.length > 0) {
@@ -467,7 +431,6 @@ export const useGameStore = create<GameState>((set, get) => ({
     resetRewardSession();
     set({
       gameMode: mode,
-      infiniteConfig: inf,
       exampleCards,
       drawPile,
       cardPool,

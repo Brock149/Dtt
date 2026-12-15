@@ -35,8 +35,8 @@ interface PalStampRevealProps {
 }
 
 /**
- * Party Present reveal: Pal sized like normal celebrations, then flies
- * straight into THAT Pal's stamp silhouette (not the row center).
+ * Party Present reveal: LARGE celebration-sized Pal, then shrinks while
+ * flying straight into THAT Pal's stamp silhouette.
  */
 export function PalStampReveal({
   character,
@@ -47,8 +47,8 @@ export function PalStampReveal({
   const { width, height } = useWindowDimensions();
   const reduceMotion = useReduceMotion();
   const short = Math.min(width, height);
-  // Match normal celebration lead scale (~0.38–0.42 of shorter edge).
-  const size = Math.round(short * 0.4);
+  // Same ballpark as StandardRewardOverlay lead (~0.38); stay clearly huge vs stamp.
+  const size = Math.round(short * 0.42);
   const source = PAL_SQUAD_IMAGES[character].cheer ?? PAL_SQUAD_IMAGES.zoom.cheer!;
   const rootRef = useRef<RNView | null>(null);
 
@@ -78,20 +78,20 @@ export function PalStampReveal({
     finished.current = false;
 
     const appearMs = reduceMotion ? 100 : 220;
-    const holdMs = reduceMotion ? 350 : rowComplete ? 1100 : 900;
+    const holdMs = reduceMotion ? 400 : rowComplete ? 1200 : 1000;
     const flyMs = reduceMotion ? 180 : 640;
     const settleMs = reduceMotion ? 100 : 380;
     const completeHoldMs = rowComplete ? (reduceMotion ? 400 : 1200) : 0;
-    const landScale = Math.max(0.22, STAMP_SLOT_SIZE / size);
+    const landScale = Math.max(0.18, STAMP_SLOT_SIZE / size);
 
     let landTimer: ReturnType<typeof setTimeout> | null = null;
     let doneTimer: ReturnType<typeof setTimeout> | null = null;
+    let flyScaleTimer: ReturnType<typeof setTimeout> | null = null;
     let cancelled = false;
 
     const runFly = (originX: number, originY: number) => {
       if (cancelled) return;
       const slot = getStampSlotCenter(character);
-      // Fallback: that Pal's index across the bottom strip when measure missed.
       const idx = Math.max(0, SQUAD.indexOf(character));
       const fallbackX = width * ((idx + 0.5) / SQUAD.length);
       const targetX = slot?.x ?? fallbackX;
@@ -100,8 +100,9 @@ export function PalStampReveal({
       const dy = targetY - originY;
 
       opacity.value = withTiming(1, { duration: appearMs });
+      // Entrance only — do NOT overwrite with a delayed landScale (that froze scale ~0.35).
       scale.value = withSequence(
-        withSpring(reduceMotion ? 1 : 1.14, { damping: 7, stiffness: 130 }),
+        withSpring(reduceMotion ? 1 : 1.16, { damping: 7, stiffness: 130 }),
         withSpring(1, { damping: 10, stiffness: 140 })
       );
       translateX.value = 0;
@@ -117,17 +118,19 @@ export function PalStampReveal({
         flyStart,
         withTiming(dy, { duration: flyMs, easing: Easing.inOut(Easing.cubic) })
       );
-      scale.value = withDelay(
-        flyStart,
-        withSequence(
-          withTiming(landScale * 1.12, { duration: flyMs * 0.7 }),
-          withSpring(landScale, { damping: 8, stiffness: 200 })
-        )
-      );
       labelOpacity.value = withDelay(
         flyStart,
         withTiming(0, { duration: Math.min(200, flyMs / 2) })
       );
+
+      // Shrink starts at fly time via timeout so entrance scale isn't cancelled.
+      flyScaleTimer = setTimeout(() => {
+        if (cancelled) return;
+        scale.value = withSequence(
+          withTiming(landScale * 1.12, { duration: flyMs * 0.7 }),
+          withSpring(landScale, { damping: 8, stiffness: 200 })
+        );
+      }, flyStart);
 
       const landAt = flyStart + flyMs;
       landTimer = setTimeout(() => {
@@ -145,7 +148,6 @@ export function PalStampReveal({
       doneTimer = setTimeout(markDone, doneAt);
     };
 
-    // Origin = overlay center in window coords (matches measureInWindow slot targets).
     const measureAndFly = () => {
       rootRef.current?.measureInWindow((x, y, w, h) => {
         if (cancelled) return;
@@ -157,7 +159,6 @@ export function PalStampReveal({
       });
     };
 
-    // Layout may not be ready on first paint.
     const kick = requestAnimationFrame(measureAndFly);
 
     return () => {
@@ -165,6 +166,7 @@ export function PalStampReveal({
       cancelAnimationFrame(kick);
       if (landTimer) clearTimeout(landTimer);
       if (doneTimer) clearTimeout(doneTimer);
+      if (flyScaleTimer) clearTimeout(flyScaleTimer);
     };
   }, [character, rowComplete, reduceMotion, height, width, size]);
 
