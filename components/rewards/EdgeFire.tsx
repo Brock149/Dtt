@@ -7,6 +7,7 @@ import Animated, {
   withRepeat,
   withTiming,
 } from 'react-native-reanimated';
+import { useReduceMotion } from '../../utils/reduceMotion';
 
 interface EdgeFireProps {
   level: 0 | 1 | 2 | 3;
@@ -17,14 +18,19 @@ interface EdgeFireProps {
 /**
  * Persistent streak “on fire” edge glow — abstract frame only.
  * Corner emoji flames removed (they collided with the HUD).
- * Steady pulse ≤ ~1 Hz; no red strobe.
+ * Steady pulse ≤ ~1 Hz; no red strobe. Reduce Motion → static soft frame.
  */
 export function EdgeFire({ level, topInset = 0 }: EdgeFireProps) {
+  const reduceMotion = useReduceMotion();
   const pulse = useSharedValue(0.45);
 
   useEffect(() => {
     if (level <= 0) {
       pulse.value = withTiming(0, { duration: 400 });
+      return;
+    }
+    if (reduceMotion) {
+      pulse.value = withTiming(0.4, { duration: 200 });
       return;
     }
     pulse.value = withRepeat(
@@ -35,7 +41,7 @@ export function EdgeFire({ level, topInset = 0 }: EdgeFireProps) {
       -1,
       true
     );
-  }, [level]);
+  }, [level, reduceMotion]);
 
   const frameStyle = useAnimatedStyle(() => ({
     opacity: pulse.value,

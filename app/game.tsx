@@ -29,6 +29,7 @@ import {
   getRewardTokens,
 } from '../utils/rewardSession';
 import { computeCardLayout } from '../utils/cardLayout';
+import { refreshReduceMotion } from '../utils/reduceMotion';
 import { useSettingsStore } from '../stores/settingsStore';
 
 interface AbsoluteRect { x: number; y: number; width: number; height: number; }
@@ -53,12 +54,15 @@ export default function GameScreen() {
   const gridScale   = useRef(new Animated.Value(1)).current;
   const shuffleAnimLock = useRef(false);
   const advanceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const dismissTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const snapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [activePlan, setActivePlan] = useState<RewardPlan | null>(null);
   const [tokenCount, setTokenCount] = useState(getRewardTokens());
   const [meterPop, setMeterPop] = useState(false);
   const [edgeFire, setEdgeFire] = useState(getEdgeFireLevel());
   const [dragging, setDragging] = useState(false);
+  const [snapCardId, setSnapCardId] = useState<string | null>(null);
 
   const soundPref = useSettingsStore((s) => s.getSetting<SoundId>('rewardSound', 'correct'));
 
@@ -70,9 +74,12 @@ export default function GameScreen() {
   useEffect(() => {
     if (!useGameStore.getState().gameStarted) router.replace('/setup');
     loadSounds(soundPref);
+    void refreshReduceMotion();
     return () => {
       unloadSounds();
       if (advanceTimer.current) clearTimeout(advanceTimer.current);
+      if (dismissTimer.current) clearTimeout(dismissTimer.current);
+      if (snapTimer.current) clearTimeout(snapTimer.current);
     };
   }, [soundPref]);
 
@@ -168,7 +175,16 @@ export default function GameScreen() {
   const currentCard = currentDrawIndex < drawPile.length ? drawPile[currentDrawIndex] : null;
   const remaining   = drawPile.length - currentDrawIndex;
 
-  const runConsequence = useCallback((result: 'correct' | 'incorrect', wrongsBefore: number) => {
+  const clearRewardOverlay = useCallback(() => {
+    setActivePlan(null);
+    setMeterPop(false);
+  }, []);
+
+  const runConsequence = useCallback((
+    result: 'correct' | 'incorrect',
+    wrongsBefore: number,
+    targetId?: string
+  ) => {
     const state = useGameStore.getState();
     const outcome = classifyOutcome({
       isCorrect: result === 'correct',
@@ -184,7 +200,14 @@ export default function GameScreen() {
     setEdgeFire(getEdgeFireLevel());
     void playRewardFeedback(plan);
 
+    if (result === 'correct' && targetId) {
+      setSnapCardId(targetId);
+      if (snapTimer.current) clearTimeout(snapTimer.current);
+      snapTimer.current = setTimeout(() => setSnapCardId(null), 480);
+    }
+
     if (advanceTimer.current) clearTimeout(advanceTimer.current);
+    if (dismissTimer.current) clearTimeout(dismissTimer.current);
 
     const advanceAt =
       plan.outcome === 'independent_correct'
@@ -198,17 +221,23 @@ export default function GameScreen() {
       }
     }, advanceAt);
 
-    setTimeout(() => {
-      setActivePlan(null);
-      setMeterPop(false);
+    dismissTimer.current = setTimeout(() => {
+      clearRewardOverlay();
     }, plan.durationMs);
-  }, [advanceToNextCard, clearResult]);
+  }, [advanceToNextCard, clearResult, clearRewardOverlay]);
+
+  const skipExchange = useCallback(() => {
+    if (dismissTimer.current) clearTimeout(dismissTimer.current);
+    clearRewardOverlay();
+  }, [clearRewardOverlay]);
 
   const onSelectTarget = useCallback((targetId: string): 'correct' | 'incorrect' | null => {
     if (activePlan && activePlan.outcome !== 'independent_correct') return null;
+    // Allow taps during exchange once skippable; don't start a new trial through the overlay.
+    if (activePlan?.tokenExchange) return null;
     const wrongsBefore = useGameStore.getState().wrongsOnCurrentCard;
     const result = attemptMatch(targetId);
-    runConsequence(result, wrongsBefore);
+    runConsequence(result, wrongsBefore, targetId);
     return result;
   }, [activePlan, attemptMatch, runConsequence]);
 
@@ -395,6 +424,7 @@ export default function GameScreen() {
                   cardHeight={cardH}
                   isMatched={matchedIds.includes(card.definition.id)}
                   isFaded={fadedCardIds.includes(card.definition.id)}
+                  isHighlighted={snapCardId === card.definition.id}
                   onPress={() => {
                     if (matchedIds.includes(card.definition.id)) return;
                     if (fadedCardIds.includes(card.definition.id)) return;
@@ -410,9 +440,8 @@ export default function GameScreen() {
       {activePlan && (
         <FeedbackOverlay
           plan={activePlan}
-          onDismiss={() => {
-            /* duration timer owns clear + advance */
-          }}
+          onDismiss={clearRewardOverlay}
+          onSkip={activePlan.tokenExchange ? skipExchange : undefined}
         />
       )}
     </View>

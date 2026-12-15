@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { StyleSheet, Text, Pressable, Animated, ViewStyle, Image, View } from 'react-native';
 import { COLORS, BORDER_RADIUS, SPACING } from '../constants/theme';
 
@@ -34,6 +34,19 @@ export function Card({
   style,
 }: CardProps) {
   const scale = useRef(new Animated.Value(1)).current;
+  const snapScale = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    if (!isHighlighted) {
+      snapScale.setValue(1);
+      return;
+    }
+    // Spec: matched cards scale to ~1.08 with soft teal outline snap.
+    Animated.sequence([
+      Animated.spring(snapScale, { toValue: 1.08, friction: 5, useNativeDriver: true }),
+      Animated.spring(snapScale, { toValue: 1, friction: 7, useNativeDriver: true }),
+    ]).start();
+  }, [isHighlighted]);
 
   const handlePressIn = () => {
     if (isFaded) return;
@@ -47,13 +60,13 @@ export function Card({
 
   const borderColor = isFaded
     ? COLORS.cardBorder
-    : isMatched
-      ? COLORS.success
-      : isHighlighted
-        ? COLORS.yellow
+    : isHighlighted
+      ? '#2A9D8F'
+      : isMatched
+        ? COLORS.success
         : COLORS.blueLight;
 
-  const borderWidth = isMatched || isHighlighted ? 4 : 3;
+  const borderWidth = isHighlighted ? 5 : isMatched ? 4 : 3;
   const bgColor = isFaded
     ? COLORS.backgroundAlt
     : isMatched
@@ -75,7 +88,10 @@ export function Card({
           borderWidth,
           backgroundColor: bgColor,
           borderRadius: BORDER_RADIUS.card,
-          transform: [{ scale }, { rotate: `${rotation}deg` }],
+          transform: [
+            { scale: Animated.multiply(scale, snapScale) },
+            { rotate: `${rotation}deg` },
+          ],
         },
         style,
       ]}

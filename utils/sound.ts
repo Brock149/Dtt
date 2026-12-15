@@ -1,4 +1,11 @@
 import { Audio } from 'expo-av';
+import {
+  INDEPENDENT_VOLUME,
+  PROMPTED_VOLUME,
+  semitoneRate,
+} from './soundMath';
+
+export { INDEPENDENT_VOLUME, PROMPTED_VOLUME, semitoneRate } from './soundMath';
 
 export const SOUND_OPTIONS = [
   { id: 'correct', label: 'Ding', emoji: '🔔' },
@@ -33,7 +40,7 @@ export async function loadSounds(soundId: SoundId = 'correct') {
 
     const { sound } = await Audio.Sound.createAsync(
       SOUND_FILES[soundId],
-      { shouldPlay: false, volume: 1.0 }
+      { shouldPlay: false, volume: INDEPENDENT_VOLUME, rate: 1.0, shouldCorrectPitch: false }
     );
     rewardSound = sound;
     currentSoundId = soundId;
@@ -42,12 +49,21 @@ export async function loadSounds(soundId: SoundId = 'correct') {
   }
 }
 
-export async function playRewardSound() {
+export interface PlaySoundOpts {
+  volume?: number;
+  /** +semitones relative to base (cap 0–5). Raises playback rate so pitch climbs. */
+  pitchSemitones?: number;
+}
+
+export async function playRewardSound(opts: PlaySoundOpts = {}) {
   try {
-    if (rewardSound) {
-      await rewardSound.setVolumeAsync(1.0);
-      await rewardSound.replayAsync();
-    }
+    if (!rewardSound) return;
+    const volume = opts.volume ?? INDEPENDENT_VOLUME;
+    const rate = semitoneRate(opts.pitchSemitones ?? 0);
+    await rewardSound.setVolumeAsync(volume);
+    // shouldCorrectPitch false → rate change also shifts pitch (streak climb).
+    await rewardSound.setRateAsync(rate, false);
+    await rewardSound.replayAsync();
   } catch {
     // Ignore playback errors
   }
@@ -57,8 +73,8 @@ export async function unloadSounds() {
   try {
     if (rewardSound) {
       await rewardSound.unloadAsync();
-      rewardSound = null;
     }
+    rewardSound = null;
   } catch {
     // Ignore unload errors
   }

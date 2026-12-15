@@ -1,5 +1,11 @@
-import React, { useEffect } from 'react';
-import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Pressable,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import LottieView from 'lottie-react-native';
 import Animated, {
   useAnimatedStyle,
@@ -11,32 +17,54 @@ import Animated, {
 import { CHARACTER_LOTTIE, FX_LOTTIE } from '../../assets/rewards/cast';
 import { REWARD_PALETTE } from '../../assets/rewards/palette';
 import type { RewardPlan } from '../../utils/rewardEngine';
+import { useReduceMotion } from '../../utils/reduceMotion';
 import { ConfettiCannons } from './ConfettiCannons';
+
+/** Spec: therapist tap-through after 800 ms on exchange. */
+export const EXCHANGE_SKIP_AFTER_MS = 800;
 
 interface StandardRewardOverlayProps {
   plan: RewardPlan;
   onDismiss: () => void;
+  /** Called when therapist taps to skip a meter-full exchange. */
+  onSkip?: () => void;
 }
 
 /** Party Arcade celebration — BIG Noto emoji + abstract FX only. */
-export function StandardRewardOverlay({ plan, onDismiss }: StandardRewardOverlayProps) {
+export function StandardRewardOverlay({
+  plan,
+  onDismiss,
+  onSkip,
+}: StandardRewardOverlayProps) {
   const { width, height } = useWindowDimensions();
-  const charSize = Math.round(Math.min(width, height) * (plan.characterScale || 0.38));
+  const reduceMotion = useReduceMotion();
+  const charSize = Math.round(
+    Math.min(width, height) * (plan.characterScale || 0.38) * (reduceMotion ? 0.85 : 1)
+  );
   const wordScale = useSharedValue(0.2);
   const wordOpacity = useSharedValue(0);
   const charScale = useSharedValue(0.35);
   const charOpacity = useSharedValue(0);
   const vignette = useSharedValue(0);
+  const [canSkip, setCanSkip] = useState(false);
+  const dismissed = useRef(false);
+
+  const isExchange = plan.tokenExchange === true;
 
   useEffect(() => {
+    dismissed.current = false;
+    setCanSkip(false);
+
     const intensity =
       plan.outcome === 'incorrect'
         ? 0
-        : plan.tokenExchange
-          ? 0.28
-          : plan.outcome === 'prompted_or_after_error_correct'
-            ? 0.1
-            : 0.2;
+        : reduceMotion
+          ? 0.08
+          : plan.tokenExchange
+            ? 0.28
+            : plan.outcome === 'prompted_or_after_error_correct'
+              ? 0.1
+              : 0.2;
 
     if (intensity > 0) {
       vignette.value = withSequence(
@@ -47,10 +75,17 @@ export function StandardRewardOverlay({ plan, onDismiss }: StandardRewardOverlay
 
     if (plan.outcome !== 'incorrect') {
       charOpacity.value = withTiming(1, { duration: 100 });
-      charScale.value = withSequence(
-        withSpring(1.12, { damping: 7, stiffness: 160 }),
-        withSpring(1, { damping: 10, stiffness: 140 })
-      );
+      if (reduceMotion) {
+        charScale.value = withSequence(
+          withTiming(1.04, { duration: 120 }),
+          withTiming(1, { duration: 180 })
+        );
+      } else {
+        charScale.value = withSequence(
+          withSpring(1.12, { damping: 7, stiffness: 160 }),
+          withSpring(1, { damping: 10, stiffness: 140 })
+        );
+      }
       if (plan.wordPop) {
         wordOpacity.value = withSequence(
           withTiming(1, { duration: 80 }),
@@ -58,15 +93,35 @@ export function StandardRewardOverlay({ plan, onDismiss }: StandardRewardOverlay
           withTiming(0, { duration: 180 })
         );
         wordScale.value = withSequence(
-          withSpring(1.15, { damping: 6, stiffness: 170 }),
+          withSpring(reduceMotion ? 1.04 : 1.15, { damping: 8, stiffness: 160 }),
           withSpring(1, { damping: 10, stiffness: 140 })
         );
       }
     }
 
-    const t = setTimeout(onDismiss, plan.durationMs);
-    return () => clearTimeout(t);
-  }, [plan]);
+    let skipTimer: ReturnType<typeof setTimeout> | undefined;
+    if (isExchange && onSkip) {
+      skipTimer = setTimeout(() => setCanSkip(true), EXCHANGE_SKIP_AFTER_MS);
+    }
+
+    const t = setTimeout(() => {
+      if (!dismissed.current) {
+        dismissed.current = true;
+        onDismiss();
+      }
+    }, plan.durationMs);
+
+    return () => {
+      clearTimeout(t);
+      if (skipTimer) clearTimeout(skipTimer);
+    };
+  }, [plan, reduceMotion]);
+
+  const handleSkip = () => {
+    if (!canSkip || dismissed.current) return;
+    dismissed.current = true;
+    onSkip?.();
+  };
 
   const charStyle = useAnimatedStyle(() => ({
     opacity: charOpacity.value,
@@ -93,10 +148,11 @@ export function StandardRewardOverlay({ plan, onDismiss }: StandardRewardOverlay
   const characterSource =
     plan.variant != null ? CHARACTER_LOTTIE[plan.variant] : CHARACTER_LOTTIE.party_face;
 
-  const burstSize = Math.min(width, height) * 0.85;
+  const burstSize = Math.min(width, height) * (reduceMotion ? 0.45 : 0.85);
+  const showHeavyFx = !reduceMotion;
 
-  return (
-    <View style={styles.overlay} pointerEvents="none">
+  const content = (
+    <>
       <Animated.View
         style={[
           styles.vignette,
@@ -109,7 +165,7 @@ export function StandardRewardOverlay({ plan, onDismiss }: StandardRewardOverlay
         ]}
       />
 
-      {plan.showConfettiCannons && (
+      {showHeavyFx && plan.showConfettiCannons && (
         <ConfettiCannons count={plan.particleCount} durationMs={plan.durationMs} />
       )}
 
@@ -126,8 +182,7 @@ export function StandardRewardOverlay({ plan, onDismiss }: StandardRewardOverlay
         />
       )}
 
-      {/* Milestone “fireworks”: Noto explosion + popper only — no scene Lotties */}
-      {plan.showFireworks && (
+      {showHeavyFx && plan.showFireworks && (
         <>
           <LottieView
             source={CHARACTER_LOTTIE.collision}
@@ -167,7 +222,7 @@ export function StandardRewardOverlay({ plan, onDismiss }: StandardRewardOverlay
         </>
       )}
 
-      {plan.tokenExchange && (
+      {showHeavyFx && plan.tokenExchange && (
         <LottieView
           source={FX_LOTTIE.finale_confetti}
           autoPlay
@@ -184,7 +239,7 @@ export function StandardRewardOverlay({ plan, onDismiss }: StandardRewardOverlay
         <LottieView
           source={characterSource}
           autoPlay
-          loop
+          loop={!reduceMotion}
           style={{ width: charSize, height: charSize }}
         />
       </Animated.View>
@@ -204,6 +259,29 @@ export function StandardRewardOverlay({ plan, onDismiss }: StandardRewardOverlay
           </Text>
         </Animated.View>
       )}
+
+      {isExchange && canSkip && (
+        <Text style={styles.skipHint}>Tap to continue</Text>
+      )}
+    </>
+  );
+
+  if (isExchange && onSkip) {
+    return (
+      <Pressable
+        style={styles.overlay}
+        onPress={handleSkip}
+        accessibilityRole="button"
+        accessibilityLabel="Skip party celebration"
+      >
+        {content}
+      </Pressable>
+    );
+  }
+
+  return (
+    <View style={styles.overlay} pointerEvents="none">
+      {content}
     </View>
   );
 }
@@ -249,5 +327,18 @@ const styles = StyleSheet.create({
     fontSize: 22,
     fontWeight: '700',
     color: REWARD_PALETTE.softGray,
+  },
+  skipHint: {
+    position: 'absolute',
+    bottom: 28,
+    zIndex: 8,
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#1B4332',
+    backgroundColor: 'rgba(255,253,249,0.9)',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 10,
+    overflow: 'hidden',
   },
 });

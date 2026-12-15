@@ -1,6 +1,11 @@
 import * as Haptics from 'expo-haptics';
-import { playRewardSound } from './sound';
+import {
+  playRewardSound,
+  PROMPTED_VOLUME,
+  INDEPENDENT_VOLUME,
+} from './sound';
 import type { RewardPlan } from './rewardEngine';
+import { getReduceMotion } from './reduceMotion';
 
 export {
   resolveRewardTier,
@@ -54,15 +59,24 @@ export async function playRewardFeedback(plan: RewardPlan): Promise<void> {
     await hapticPromise;
     return;
   }
-  // Layered + loud from arm’s length; escalate with streak / party fill.
-  await Promise.all([hapticPromise, playRewardSound()]);
-  if (plan.outcome === 'independent_correct') {
+
+  const prompted = plan.outcome === 'prompted_or_after_error_correct';
+  const volume = prompted ? PROMPTED_VOLUME : INDEPENDENT_VOLUME;
+  // Prompted: no pitch climb. Independent: +1 semitone per streak level (plan.pitchSemitones).
+  const pitchSemitones = prompted ? 0 : plan.pitchSemitones;
+
+  await Promise.all([
+    hapticPromise,
+    playRewardSound({ volume, pitchSemitones }),
+  ]);
+
+  if (plan.outcome === 'independent_correct' && !getReduceMotion()) {
     setTimeout(() => {
-      void playRewardSound();
+      void playRewardSound({ volume, pitchSemitones });
     }, 90);
     if (plan.milestone != null || plan.tokenExchange || plan.edgeFireLevel >= 2) {
       setTimeout(() => {
-        void playRewardSound();
+        void playRewardSound({ volume, pitchSemitones: Math.min(5, pitchSemitones + 1) });
       }, 180);
     }
   }

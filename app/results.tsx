@@ -116,7 +116,11 @@ export default function ResultsScreen() {
       </View>
     </ScrollView>
     {showFinale && (
-      <StandardRewardOverlay plan={finalePlan} onDismiss={() => setShowFinale(false)} />
+      <StandardRewardOverlay
+        plan={finalePlan}
+        onDismiss={() => setShowFinale(false)}
+        onSkip={() => setShowFinale(false)}
+      />
     )}
     </View>
   );

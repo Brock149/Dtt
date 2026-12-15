@@ -1,7 +1,7 @@
 {
   "name": "dttgame",
   "version": "1.1.0",
-  "main": "expo-router/entry",
+  "main": "index.js",
   "scripts": {
     "start": "expo start",
     "android": "expo start --android",
