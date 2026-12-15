@@ -22,8 +22,9 @@ export default function RewardPreviewScreen() {
   const params = useLocalSearchParams<{ streak?: string; present?: string }>();
   const wantPresent = params.present === '1' || params.present === 'true';
   const streak = Math.max(1, parseInt(String(params.streak ?? (wantPresent ? '2' : '5')), 10) || 5);
-  const [stamps, setStamps] = useState<CharacterId[]>(['zoom', 'pop', 'gigi', 'boba']);
-  const [stampAward] = useState<CharacterId>('wiggle');
+  /** Start with 3 unlocked so reveal is calm (not squad-complete chaos). */
+  const [stamps, setStamps] = useState<CharacterId[]>(['zoom', 'pop', 'gigi']);
+  const [stampAward] = useState<CharacterId>('boba');
   const [slamId, setSlamId] = useState<CharacterId | null>(null);
 
   const plan = useMemo(() => {
