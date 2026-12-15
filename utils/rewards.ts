@@ -52,31 +52,30 @@ function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-/** Layered sound + haptics. Never celebrate incorrect with juice SFX. */
+/**
+ * Layered sound + haptics. Sound starts immediately (not gated on haptic chain).
+ * Pitch climb disabled — always default pitch.
+ */
 export async function playRewardFeedback(plan: RewardPlan): Promise<void> {
-  const hapticPromise = playPlanHaptics(plan);
   if (plan.outcome === 'incorrect') {
-    await hapticPromise;
+    void playPlanHaptics(plan);
     return;
   }
 
   const prompted = plan.outcome === 'prompted_or_after_error_correct';
   const volume = prompted ? PROMPTED_VOLUME : INDEPENDENT_VOLUME;
-  // Prompted: no pitch climb. Independent: +1 semitone per streak level (plan.pitchSemitones).
-  const pitchSemitones = prompted ? 0 : plan.pitchSemitones;
 
-  await Promise.all([
-    hapticPromise,
-    playRewardSound({ volume, pitchSemitones }),
-  ]);
+  // Start SFX first — do not await haptics before sound (Android latency).
+  void playRewardSound({ volume, pitchSemitones: 0 });
+  void playPlanHaptics(plan);
 
   if (plan.outcome === 'independent_correct' && !getReduceMotion()) {
     setTimeout(() => {
-      void playRewardSound({ volume, pitchSemitones });
+      void playRewardSound({ volume, pitchSemitones: 0 });
     }, 90);
     if (plan.milestone != null || plan.tokenExchange || plan.edgeFireLevel >= 2) {
       setTimeout(() => {
-        void playRewardSound({ volume, pitchSemitones: Math.min(5, pitchSemitones + 1) });
+        void playRewardSound({ volume, pitchSemitones: 0 });
       }, 180);
     }
   }

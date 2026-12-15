@@ -11,14 +11,14 @@ import Animated, {
 import * as Haptics from 'expo-haptics';
 import { useReduceMotion } from '../../utils/reduceMotion';
 
-/** Skip available a bit later so kids can try the 2 taps. */
-export const PRESENT_SKIP_AFTER_MS = 1200;
+/** Silent skip ready after this (no on-screen “Tap to continue” label). */
+export const PRESENT_SKIP_AFTER_MS = 800;
 
 interface PartyPresentProps {
   /** Called after 2 taps open the present (or skip). */
   onOpened: (opts: { taps: number; skipped: boolean }) => void;
   onSkipReady?: () => void;
-  /** Therapist skip once ready. */
+  /** Therapist skip once ready — silent full-screen tap, no text. */
   canSkip?: boolean;
   onSkip?: () => void;
 }
@@ -46,8 +46,8 @@ export function PartyPresent({
     if (!reduceMotion) {
       glow.value = withRepeat(
         withSequence(
-          withTiming(1, { duration: 700 }),
-          withTiming(0.45, { duration: 700 })
+          withTiming(1, { duration: 560 }),
+          withTiming(0.45, { duration: 560 })
         ),
         -1,
         false
@@ -75,11 +75,11 @@ export function PartyPresent({
     if (next === 1) {
       if (!reduceMotion) {
         rot.value = withSequence(
-          withTiming(-10, { duration: 100 }),
-          withTiming(10, { duration: 100 }),
-          withTiming(-8, { duration: 90 }),
-          withTiming(8, { duration: 90 }),
-          withTiming(0, { duration: 90 })
+          withTiming(-10, { duration: 90 }),
+          withTiming(10, { duration: 90 }),
+          withTiming(-8, { duration: 80 }),
+          withTiming(8, { duration: 80 }),
+          withTiming(0, { duration: 80 })
         );
         scale.value = withSequence(
           withSpring(1.08, { damping: 6, stiffness: 160 }),
@@ -88,9 +88,9 @@ export function PartyPresent({
       }
       return;
     }
-    // Tap 2 — seamless handoff: brief pop, fade with reveal (no shrink-to-void pause).
+    // Tap 2 — seamless handoff into reveal.
     scale.value = withSpring(1.12, { damping: 9, stiffness: 160 });
-    fade.value = withTiming(0, { duration: reduceMotion ? 80 : 160 });
+    fade.value = withTiming(0, { duration: reduceMotion ? 80 : 140 });
     finish(false, next);
   };
 
@@ -106,6 +106,18 @@ export function PartyPresent({
 
   return (
     <View style={styles.wrap} pointerEvents="box-none">
+      {/* Silent skip layer — no text eating space */}
+      {canSkip && onSkip && (
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={() => {
+            finish(true, taps);
+            onSkip();
+          }}
+          accessibilityRole="button"
+          accessibilityLabel="Skip party present"
+        />
+      )}
       <Animated.View style={[styles.glow, glowStyle]} pointerEvents="none" />
       <Pressable
         onPress={handleTap}
@@ -121,19 +133,6 @@ export function PartyPresent({
           </Text>
         </Animated.View>
       </Pressable>
-      {canSkip && onSkip && (
-        <Pressable
-          style={styles.skip}
-          onPress={() => {
-            finish(true, taps);
-            onSkip();
-          }}
-          accessibilityRole="button"
-          accessibilityLabel="Skip party present"
-        >
-          <Text style={styles.skipText}>Tap to continue</Text>
-        </Pressable>
-      )}
     </View>
   );
 }
@@ -155,6 +154,7 @@ const styles = StyleSheet.create({
   hit: {
     alignItems: 'center',
     justifyContent: 'center',
+    zIndex: 2,
   },
   box: {
     width: 160,
@@ -183,21 +183,5 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     color: '#FFF',
     fontSize: 16,
-  },
-  skip: {
-    position: 'absolute',
-    bottom: 28,
-  },
-  skipText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#1B4332',
-    backgroundColor: 'rgba(255,253,249,0.95)',
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 10,
-    overflow: 'hidden',
-    borderWidth: 2,
-    borderColor: '#1B4332',
   },
 });

@@ -13,7 +13,7 @@ export function makeSessionFinalePlan(): RewardPlan {
     centerMilestoneBurst: true,
     characterScale: 0.48,
     milestone: 10,
-    pitchSemitones: 3,
+    pitchSemitones: 0,
     addToken: false,
     tokenExchange: false,
     tokensAfter: 0,

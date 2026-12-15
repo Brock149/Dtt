@@ -29,27 +29,32 @@ export const TOKEN_CAPACITY = PARTY_METER_CAPACITY;
 export const VOCAL_LINES = WORD_POOL;
 
 export const TIMING = {
-  /** ~1.7× prior holds so kids can read the juice. */
-  independentMin: 1700,
-  independentTypical: 2400,
-  independentCap: 2800,
+  /** ~1.4× original holds — readable, snappier than build 23. */
+  independentMin: 1400,
+  independentTypical: 2000,
+  independentCap: 2200,
   /** Center-only streak milestone burst (FT-7). */
-  milestoneBurstMs: 1800,
-  promptedMin: 1200,
-  promptedTypical: 1600,
-  promptedCap: 1900,
-  incorrectMin: 700,
-  incorrectTypical: 900,
-  incorrectCap: 1100,
-  /** Safety cap while Party Present waits for taps + celebrate. */
-  exchangeMin: 4800,
-  exchangeCap: 18000,
-  /** Single-Pal reveal hold + fly into stamp slot. */
-  presentCelebrateMs: 3200,
-  /** Full Pal stamp row — calm “Squad complete!” after the fly-in. */
-  albumCompleteCelebrateMs: 5200,
-  streak10ExtraCap: 2800,
-  plus5ExtraCap: 2600,
+  milestoneBurstMs: 1400,
+  promptedMin: 1000,
+  promptedTypical: 1300,
+  promptedCap: 1500,
+  incorrectMin: 560,
+  incorrectTypical: 700,
+  incorrectCap: 850,
+  /** Safety cap while Party Present waits for taps + reveal. */
+  exchangeMin: 4000,
+  exchangeCap: 16000,
+  /**
+   * When meter fills: play this normal first-try celebrate first,
+   * then Party Present as the exchange bonus (not a replacement).
+   */
+  presentMatchFirstMs: 2000,
+  /** Big single-Pal reveal hold + bounce into stamp slot. */
+  presentCelebrateMs: 2800,
+  /** Full Pal stamp row — readable “Squad complete!” after the slam. */
+  albumCompleteCelebrateMs: 4000,
+  streak10ExtraCap: 2200,
+  plus5ExtraCap: 2100,
 } as const;
 
 export function classifyOutcome(opts: {
@@ -218,7 +223,9 @@ export function planReward(input: PlanInput): RewardPlan {
   const { variant, nextLastTwo } = pickCelebrationVariant(input.lastTwo, random);
   const milestone = resolveStreakMilestone(input.streakAfter);
   const tokenResult = applyTokenGain(input.tokensBefore);
-  const pitchSemitones = Math.min(5, Math.max(0, input.streakAfter - 1));
+  // Pitch climb disabled — every correct uses default pitch.
+  const pitchSemitones = 0;
+  // Meter-full still gets a normal first-try celebrate; Present is a bonus after.
   const centerMilestoneBurst = milestone != null && !tokenResult.exchanged;
 
   // Edge levels still computed for A/B if rewardConfig.edgeFire is re-enabled.
@@ -242,12 +249,12 @@ export function planReward(input: PlanInput): RewardPlan {
   }
 
   if (tokenResult.exchanged) {
-    // Party Present: interactive; safety cap while waiting for taps.
-    durationMs = TIMING.exchangeCap;
+    // Normal first-try juice first (Present bonus follows in the overlay).
+    durationMs = TIMING.presentMatchFirstMs;
     haptic = 'medium_triple';
-    particleCount = 80;
-    characterScale = 0.42;
-    showFireworks = true;
+    particleCount = 64;
+    characterScale = 0.4;
+    showFireworks = false;
   }
 
   if (!tokenResult.exchanged && !centerMilestoneBurst) {
@@ -261,7 +268,7 @@ export function planReward(input: PlanInput): RewardPlan {
     durationMs,
     variant,
     lead: LEAD_CHARACTER,
-    showSquad: tokenResult.exchanged,
+    showSquad: false,
     showPresent: tokenResult.exchanged,
     centerMilestoneBurst,
     characterScale,

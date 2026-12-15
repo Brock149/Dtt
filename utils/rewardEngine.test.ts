@@ -89,7 +89,7 @@ describe('planReward Party Arcade', () => {
     });
     expect(plan.showConfettiCannons).toBe(true);
     expect(plan.characterScale).toBeGreaterThanOrEqual(0.35);
-    expect(plan.durationMs).toBeGreaterThanOrEqual(1700);
+    expect(plan.durationMs).toBeGreaterThanOrEqual(1400);
     expect(plan.wordPop).toBeTruthy();
     expect(plan.particleCount).toBeGreaterThanOrEqual(40);
     expect(plan.lead).toBe('zoom');
@@ -137,7 +137,7 @@ describe('planReward Party Arcade', () => {
     });
     expect(s3.centerMilestoneBurst).toBe(true);
     expect(s3.showPresent).toBe(false);
-    expect(s3.durationMs).toBe(1800);
+    expect(s3.durationMs).toBe(1400);
     // Levels still computed for A/B even when rewardConfig.edgeFire is off.
     expect(s3.edgeFireLevel).toBeGreaterThanOrEqual(1);
 
@@ -150,8 +150,22 @@ describe('planReward Party Arcade', () => {
     });
     expect(full.tokenExchange).toBe(true);
     expect(full.showPresent).toBe(true);
-    expect(full.showSquad).toBe(true);
+    // Present is a bonus after normal juice — not a squad replacement.
+    expect(full.showSquad).toBe(false);
     expect(full.centerMilestoneBurst).toBe(false);
-    expect(full.showFireworks).toBe(true);
+    expect(full.durationMs).toBe(2000);
+    expect(full.pitchSemitones).toBe(0);
+    expect(full.showFireworks).toBe(false);
+  });
+
+  it('never climbs pitch on independent streak', () => {
+    const plan = planReward({
+      outcome: 'independent_correct',
+      streakAfter: 8,
+      tokensBefore: 0,
+      lastTwo: [],
+      random: () => 0.2,
+    });
+    expect(plan.pitchSemitones).toBe(0);
   });
 });

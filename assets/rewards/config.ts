@@ -47,7 +47,7 @@ export const TIER_VISUALS: Record<RewardTier, TierVisualConfig> = {
   match: {
     lottie: 'match',
     particleCount: 28,
-    durationMs: 1600,
+    durationMs: 1260,
     haptic: 'success',
     badgeText: 'Great job!',
     badgeEmoji: '🌟',
@@ -56,7 +56,7 @@ export const TIER_VISUALS: Record<RewardTier, TierVisualConfig> = {
   streak3: {
     lottie: 'streak',
     particleCount: 40,
-    durationMs: 1900,
+    durationMs: 1540,
     haptic: 'medium',
     badgeText: '3 in a row!',
     badgeEmoji: '🔥',
@@ -65,7 +65,7 @@ export const TIER_VISUALS: Record<RewardTier, TierVisualConfig> = {
   streak5: {
     lottie: 'streak',
     particleCount: 48,
-    durationMs: 2200,
+    durationMs: 1820,
     haptic: 'heavy',
     badgeText: 'On fire!',
     badgeEmoji: '🔥',
@@ -74,7 +74,7 @@ export const TIER_VISUALS: Record<RewardTier, TierVisualConfig> = {
   streak10: {
     lottie: 'finale',
     particleCount: 56,
-    durationMs: 2800,
+    durationMs: 2240,
     haptic: 'heavy',
     badgeText: 'Amazing!',
     badgeEmoji: '🎉',
@@ -83,7 +83,7 @@ export const TIER_VISUALS: Record<RewardTier, TierVisualConfig> = {
   finale: {
     lottie: 'finale',
     particleCount: 64,
-    durationMs: 3800,
+    durationMs: 3080,
     haptic: 'heavy',
     badgeText: 'Round complete!',
     badgeEmoji: '🏆',

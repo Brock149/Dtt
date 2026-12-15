@@ -1,9 +1,5 @@
 import { Audio } from 'expo-av';
-import {
-  INDEPENDENT_VOLUME,
-  PROMPTED_VOLUME,
-  semitoneRate,
-} from './soundMath';
+import { INDEPENDENT_VOLUME, PROMPTED_VOLUME } from './soundMath';
 
 export { INDEPENDENT_VOLUME, PROMPTED_VOLUME, semitoneRate } from './soundMath';
 
@@ -27,6 +23,8 @@ const SOUND_FILES: Record<SoundId, ReturnType<typeof require>> = {
 
 let rewardSound: Audio.Sound | null = null;
 let currentSoundId: SoundId = 'correct';
+/** Last applied rate — avoid awaiting setRateAsync on every correct (Android jank). */
+let appliedRate = 1;
 
 export async function loadSounds(soundId: SoundId = 'correct') {
   try {
@@ -44,6 +42,7 @@ export async function loadSounds(soundId: SoundId = 'correct') {
     );
     rewardSound = sound;
     currentSoundId = soundId;
+    appliedRate = 1;
   } catch {
     // Degrade gracefully
   }
@@ -51,18 +50,26 @@ export async function loadSounds(soundId: SoundId = 'correct') {
 
 export interface PlaySoundOpts {
   volume?: number;
-  /** +semitones relative to base (cap 0–5). Raises playback rate so pitch climbs. */
+  /** Unused for streak climb (disabled); kept for API compat. Always plays at default pitch. */
   pitchSemitones?: number;
 }
 
+/**
+ * Play reward SFX ASAP — do not await volume/rate before starting playback.
+ * Pitch climb is disabled; rate stays at 1.
+ */
 export async function playRewardSound(opts: PlaySoundOpts = {}) {
   try {
     if (!rewardSound) return;
     const volume = opts.volume ?? INDEPENDENT_VOLUME;
-    const rate = semitoneRate(opts.pitchSemitones ?? 0);
-    await rewardSound.setVolumeAsync(volume);
-    // shouldCorrectPitch false → rate change also shifts pitch (streak climb).
-    await rewardSound.setRateAsync(rate, false);
+    // Pitch climb off — never shift rate for streak.
+    const rate = 1;
+    // Fire volume (and rate only if drifted) without blocking replay.
+    void rewardSound.setVolumeAsync(volume);
+    if (appliedRate !== rate) {
+      appliedRate = rate;
+      void rewardSound.setRateAsync(rate, false);
+    }
     await rewardSound.replayAsync();
   } catch {
     // Ignore playback errors
@@ -75,6 +82,7 @@ export async function unloadSounds() {
       await rewardSound.unloadAsync();
     }
     rewardSound = null;
+    appliedRate = 1;
   } catch {
     // Ignore unload errors
   }

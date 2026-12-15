@@ -10,6 +10,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { PAL_SQUAD_IMAGES, type CharacterId } from '../../assets/rewards/cast';
+import { ConfettiCannons } from './ConfettiCannons';
 import { STAMP_ROW_HEIGHT } from './StampRow';
 import { useReduceMotion } from '../../utils/reduceMotion';
 
@@ -32,8 +33,8 @@ interface PalStampRevealProps {
 }
 
 /**
- * Calm Party Present reveal: one large Pal + NEW!, then fly into the stamp row.
- * No squad pile / boom / horn — readable for kids.
+ * Party Present reveal: LARGE single Pal + NEW!, confetti, bounce/slam into stamp slot.
+ * No 5-character BOOM / horn / explosion pile — readable for kids.
  */
 export function PalStampReveal({
   character,
@@ -44,12 +45,12 @@ export function PalStampReveal({
   const { width, height } = useWindowDimensions();
   const reduceMotion = useReduceMotion();
   const short = Math.min(width, height);
-  const size = Math.round(short * 0.42);
+  const size = Math.round(short * 0.52);
   const source = PAL_SQUAD_IMAGES[character].cheer ?? PAL_SQUAD_IMAGES.zoom.cheer!;
 
   const opacity = useSharedValue(0);
-  const scale = useSharedValue(0.55);
-  const translateY = useSharedValue(0);
+  const scale = useSharedValue(0.35);
+  const translateY = useSharedValue(-height * 0.06);
   const labelOpacity = useSharedValue(0);
   const completeOpacity = useSharedValue(0);
   const landed = useRef(false);
@@ -71,22 +72,25 @@ export function PalStampReveal({
     landed.current = false;
     finished.current = false;
 
-    // Tuned ~1.7× prior celebrate feel: hold to read, then slide into slot.
-    const appearMs = reduceMotion ? 120 : 280;
-    const holdMs = reduceMotion ? 400 : rowComplete ? 1400 : 1200;
-    const flyMs = reduceMotion ? 200 : 780;
-    const settleMs = reduceMotion ? 120 : 420;
-    const completeHoldMs = rowComplete ? (reduceMotion ? 500 : 1600) : 0;
+    const appearMs = reduceMotion ? 100 : 220;
+    const holdMs = reduceMotion ? 350 : rowComplete ? 1100 : 900;
+    const flyMs = reduceMotion ? 180 : 620;
+    const settleMs = reduceMotion ? 100 : 380;
+    const completeHoldMs = rowComplete ? (reduceMotion ? 400 : 1200) : 0;
 
-    // Target: center of the bottom stamp strip (cards stay clear above).
-    const flyDistance = height * 0.5 - STAMP_ROW_HEIGHT * 0.55 - 12;
-    const landScale = Math.max(0.28, 48 / size);
+    const flyDistance = height * 0.48 - STAMP_ROW_HEIGHT * 0.55;
+    const landScale = Math.max(0.26, 52 / size);
 
     opacity.value = withTiming(1, { duration: appearMs });
-    scale.value = withSpring(reduceMotion ? 1 : 1.06, { damping: 10, stiffness: 120 });
+    // Big entrance bounce
+    scale.value = withSequence(
+      withSpring(reduceMotion ? 1 : 1.18, { damping: 7, stiffness: 130 }),
+      withSpring(1, { damping: 10, stiffness: 140 })
+    );
+    translateY.value = withSpring(0, { damping: 12, stiffness: 120 });
     labelOpacity.value = withDelay(
       appearMs,
-      withTiming(1, { duration: 200 })
+      withTiming(1, { duration: 180 })
     );
 
     const flyStart = appearMs + holdMs;
@@ -99,14 +103,14 @@ export function PalStampReveal({
     );
     scale.value = withDelay(
       flyStart,
-      withTiming(landScale, {
-        duration: flyMs,
-        easing: Easing.inOut(Easing.cubic),
-      })
+      withSequence(
+        withTiming(landScale * 1.15, { duration: flyMs * 0.7 }),
+        withSpring(landScale, { damping: 8, stiffness: 200 })
+      )
     );
     labelOpacity.value = withDelay(
       flyStart,
-      withTiming(0, { duration: Math.min(220, flyMs / 2) })
+      withTiming(0, { duration: Math.min(200, flyMs / 2) })
     );
 
     const landAt = flyStart + flyMs;
@@ -114,14 +118,14 @@ export function PalStampReveal({
       markLanded();
       if (rowComplete) {
         completeOpacity.value = withSequence(
-          withTiming(1, { duration: 180 }),
+          withTiming(1, { duration: 160 }),
           withTiming(1, { duration: completeHoldMs }),
-          withTiming(0, { duration: 200 })
+          withTiming(0, { duration: 180 })
         );
       }
     }, landAt);
 
-    const doneAt = landAt + settleMs + completeHoldMs + (rowComplete ? 200 : 80);
+    const doneAt = landAt + settleMs + completeHoldMs + (rowComplete ? 180 : 60);
     const doneTimer = setTimeout(markDone, doneAt);
 
     return () => {
@@ -137,7 +141,7 @@ export function PalStampReveal({
 
   const labelStyle = useAnimatedStyle(() => ({
     opacity: labelOpacity.value,
-    transform: [{ scale: 0.92 + labelOpacity.value * 0.08 }],
+    transform: [{ scale: 0.92 + labelOpacity.value * 0.1 }],
   }));
 
   const completeStyle = useAnimatedStyle(() => ({
@@ -147,6 +151,13 @@ export function PalStampReveal({
 
   return (
     <View style={styles.root} pointerEvents="none">
+      {!reduceMotion && (
+        <ConfettiCannons
+          count={rowComplete ? 22 : 18}
+          durationMs={rowComplete ? 3600 : 2400}
+        />
+      )}
+
       <Animated.View style={[styles.palWrap, { width: size, height: size }, palStyle]}>
         <Image source={source} style={{ width: size, height: size }} resizeMode="contain" />
       </Animated.View>
@@ -178,24 +189,24 @@ const styles = StyleSheet.create({
   },
   labelWrap: {
     position: 'absolute',
-    top: '18%',
+    top: '14%',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 14,
-    backgroundColor: 'rgba(255,253,249,0.94)',
-    borderWidth: 3,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 16,
+    backgroundColor: 'rgba(255,253,249,0.95)',
+    borderWidth: 4,
     borderColor: '#1B4332',
   },
   newTag: {
     fontWeight: '900',
-    fontSize: 22,
+    fontSize: 28,
     color: '#E76F51',
     letterSpacing: 1,
   },
   name: {
     fontWeight: '800',
-    fontSize: 16,
+    fontSize: 18,
     color: '#1B4332',
     marginTop: 2,
   },

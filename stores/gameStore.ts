@@ -225,7 +225,7 @@ async function sendProgress(sessionId: string, progress: QueuedProgress) {
 
 function recordEvent(
   sessionId: string | null,
-  eventType: string,
+  eventType: import('../utils/sessionEventTypes').SessionEventType | string,
   cardId: string | null,
   responseTimeMs: number | null,
   streakCount: number,
@@ -687,6 +687,8 @@ export const useGameStore = create<GameState>((set, get) => ({
   logPresentOpen: ({ stampId, taps, skipped }) => {
     const { sessionId } = get();
     // cardId = stamp Pal; streakCount = taps; label encodes skip for therapists.
+    // Requires DB migration 022 (present_open in session_events_event_type_check).
+    // Fire-and-forget — never blocks UI; retries via local queue after migration.
     recordEvent(
       sessionId,
       'present_open',

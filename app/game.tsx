@@ -26,6 +26,7 @@ import { StampRow, STAMP_ROW_HEIGHT } from '../components/rewards/StampRow';
 import { rewardConfig } from '../assets/rewards/config';
 import type { CharacterId } from '../assets/rewards/castMeta';
 import { loadSounds, unloadSounds, SoundId } from '../utils/sound';
+import { prefetchRewardAssets } from '../utils/prefetchRewards';
 import { playRewardFeedback } from '../utils/rewards';
 import { classifyOutcome, PARTY_METER_CAPACITY, type RewardPlan } from '../utils/rewardEngine';
 import {
@@ -103,7 +104,8 @@ export default function GameScreen() {
 
   useEffect(() => {
     if (!useGameStore.getState().gameStarted) router.replace('/setup');
-    loadSounds(soundPref);
+    void loadSounds(soundPref);
+    void prefetchRewardAssets();
     void refreshReduceMotion();
     return () => {
       unloadSounds();

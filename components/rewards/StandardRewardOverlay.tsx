@@ -26,20 +26,21 @@ import { PartyPresent, PRESENT_SKIP_AFTER_MS } from './PartyPresent';
 
 export const EXCHANGE_SKIP_AFTER_MS = PRESENT_SKIP_AFTER_MS;
 
+type PresentPhase = 'match' | 'box' | 'reveal' | 'done';
+
 interface StandardRewardOverlayProps {
   plan: RewardPlan;
   onDismiss: () => void;
   onSkip?: () => void;
-  /** Stamp awarded when Party Present opens (adds to celebration). */
+  /** Stamp awarded when Party Present opens. */
   stampAward?: CharacterId | null;
-  /** This Present fills the last empty silhouette — bigger but calm payoff. */
+  /** This Present fills the last empty silhouette. */
   stampRowComplete?: boolean;
   onPresentOpened?: (opts: { taps: number; skipped: boolean }) => void;
-  /** Fired when the revealed Pal lands in its silhouette slot. */
   onStampLanded?: (character: CharacterId) => void;
 }
 
-/** Party Arcade — Pal Squad stills + Party Present. Never blocks drag (box-none). */
+/** Party Arcade — match juice, then optional Party Present bonus. Never blocks drag. */
 export function StandardRewardOverlay({
   plan,
   onDismiss,
@@ -59,14 +60,16 @@ export function StandardRewardOverlay({
   const wordOpacity = useSharedValue(0);
   const vignette = useSharedValue(0);
   const [canSkip, setCanSkip] = useState(false);
-  const [presentPhase, setPresentPhase] = useState<'box' | 'celebrate' | 'done'>(
-    plan.showPresent ? 'box' : 'celebrate'
+  const [presentPhase, setPresentPhase] = useState<PresentPhase>(
+    plan.showPresent ? 'match' : 'match'
   );
   const dismissed = useRef(false);
   const isExchange = plan.tokenExchange === true;
   const isGoodTry = plan.outcome === 'prompted_or_after_error_correct';
   const isPresent = plan.showPresent === true;
-  const showCelebrate = !isPresent || presentPhase === 'celebrate';
+  const showMatchJuice = !isPresent || presentPhase === 'match';
+  const showPresentBox = isPresent && presentPhase === 'box';
+  const showPresentReveal = isPresent && presentPhase === 'reveal';
 
   const dismiss = () => {
     if (dismissed.current) return;
@@ -77,60 +80,68 @@ export function StandardRewardOverlay({
   useEffect(() => {
     dismissed.current = false;
     setCanSkip(false);
-    setPresentPhase(plan.showPresent ? 'box' : 'celebrate');
+    setPresentPhase(plan.showPresent ? 'match' : 'match');
 
     const intensity =
       plan.outcome === 'incorrect'
         ? 0
         : reduceMotion
           ? 0.08
-          : plan.showPresent
-            ? 0.12
-            : plan.centerMilestoneBurst
-              ? 0.14
-              : isGoodTry
-                ? 0.1
-                : 0.16;
+          : plan.centerMilestoneBurst
+            ? 0.14
+            : isGoodTry
+              ? 0.1
+              : 0.16;
 
-    if (intensity > 0 && !isPresent) {
+    if (intensity > 0 && showMatchJuice) {
       vignette.value = withSequence(
-        withTiming(intensity, { duration: 180 }),
+        withTiming(intensity, { duration: 140 }),
         withTiming(0, {
-          duration: Math.min(1100, (plan.centerMilestoneBurst ? 900 : plan.durationMs) * 0.55),
+          duration: Math.min(900, (plan.centerMilestoneBurst ? 700 : plan.durationMs) * 0.5),
         })
       );
     }
 
-    // Auto-dismiss only for non-present juice (present waits for open + reveal).
-    if (isPresent) return;
+    if (plan.outcome === 'incorrect') {
+      const t = setTimeout(dismiss, plan.durationMs);
+      return () => clearTimeout(t);
+    }
 
-    if (plan.wordPop) {
+    if (plan.wordPop && showMatchJuice) {
       const hold = plan.centerMilestoneBurst
-        ? Math.max(600, TIMING.milestoneBurstMs - 500)
-        : Math.max(700, plan.durationMs - 700);
+        ? Math.max(500, TIMING.milestoneBurstMs - 450)
+        : Math.max(560, plan.durationMs - 600);
       wordOpacity.value = withSequence(
-        withTiming(1, { duration: 140 }),
+        withTiming(1, { duration: 120 }),
         withTiming(1, { duration: hold }),
-        withTiming(0, { duration: 220 })
+        withTiming(0, { duration: 180 })
       );
       wordScale.value = withSequence(
-        withSpring(reduceMotion ? 1.04 : 1.12, { damping: 9, stiffness: 120 }),
-        withSpring(1, { damping: 11, stiffness: 110 })
+        withSpring(reduceMotion ? 1.04 : 1.12, { damping: 9, stiffness: 130 }),
+        withSpring(1, { damping: 11, stiffness: 120 })
       );
+    }
+
+    // Meter-full: normal match juice first, then Party Present box.
+    if (isPresent) {
+      const t = setTimeout(() => {
+        setPresentPhase('box');
+        setCanSkip(false);
+      }, TIMING.presentMatchFirstMs);
+      return () => clearTimeout(t);
     }
 
     const t = setTimeout(dismiss, plan.durationMs);
     return () => clearTimeout(t);
   }, [plan, reduceMotion]);
 
-  // Soft vignette when present reveal starts (no explosion FX).
   useEffect(() => {
-    if (!isPresent || presentPhase !== 'celebrate') return;
+    if (!showPresentReveal) return;
     vignette.value = withSequence(
-      withTiming(stampRowComplete ? 0.16 : 0.1, { duration: 160 }),
-      withTiming(0, { duration: stampRowComplete ? 900 : 700 })
+      withTiming(stampRowComplete ? 0.14 : 0.1, { duration: 140 }),
+      withTiming(0, { duration: stampRowComplete ? 800 : 600 })
     );
-  }, [presentPhase, isPresent, stampRowComplete]);
+  }, [showPresentReveal, stampRowComplete]);
 
   const handlePresentOpened = (opts: { taps: number; skipped: boolean }) => {
     onPresentOpened?.(opts);
@@ -140,7 +151,7 @@ export function StandardRewardOverlay({
       return;
     }
     setCanSkip(true);
-    setPresentPhase('celebrate');
+    setPresentPhase('reveal');
   };
 
   const handleSkip = () => {
@@ -171,8 +182,7 @@ export function StandardRewardOverlay({
   }
 
   const burstSize = short * (reduceMotion ? 0.35 : plan.centerMilestoneBurst ? 0.55 : 0.7);
-  // Present path: calm single-Pal only — no cannons / boom / horn pile.
-  const showMatchFx = !isPresent && showCelebrate && !reduceMotion;
+  const showMatchFx = showMatchJuice && !reduceMotion;
 
   return (
     <View style={styles.overlay} pointerEvents="box-none">
@@ -181,9 +191,10 @@ export function StandardRewardOverlay({
           style={[
             styles.vignette,
             {
-              backgroundColor: isPresent
-                ? REWARD_PALETTE.pastelYellow
-                : REWARD_PALETTE.teal,
+              backgroundColor:
+                showPresentBox || showPresentReveal
+                  ? REWARD_PALETTE.pastelYellow
+                  : REWARD_PALETTE.teal,
             },
             vignetteStyle,
           ]}
@@ -208,8 +219,7 @@ export function StandardRewardOverlay({
           />
         )}
 
-        {/* Non-present celebrations keep duo / word pop (slowed via TIMING). */}
-        {showCelebrate && !isPresent && (
+        {showMatchJuice && (
           <View
             style={[
               styles.centerColumn,
@@ -222,7 +232,7 @@ export function StandardRewardOverlay({
                   character={plan.lead}
                   size={leadSize}
                   fixedPose={isGoodTry ? 'good_try' : undefined}
-                  celebration={!!plan.centerMilestoneBurst}
+                  celebration={!!plan.centerMilestoneBurst || isPresent}
                 />
               )}
               {plan.variant && !isGoodTry && (
@@ -251,8 +261,7 @@ export function StandardRewardOverlay({
           </View>
         )}
 
-        {/* Present: calm single-Pal reveal → fly into silhouette. */}
-        {isPresent && presentPhase === 'celebrate' && stampAward && (
+        {showPresentReveal && stampAward && (
           <PalStampReveal
             character={stampAward}
             rowComplete={stampRowComplete}
@@ -260,17 +269,9 @@ export function StandardRewardOverlay({
             onDone={dismiss}
           />
         )}
-
-        {/* Soft confetti only for full-row payoff — still readable. */}
-        {isPresent &&
-          presentPhase === 'celebrate' &&
-          stampRowComplete &&
-          !reduceMotion && (
-            <ConfettiCannons count={16} durationMs={TIMING.albumCompleteCelebrateMs} />
-          )}
       </View>
 
-      {isPresent && presentPhase === 'box' && (
+      {showPresentBox && (
         <PartyPresent
           onOpened={handlePresentOpened}
           onSkipReady={() => setCanSkip(true)}
@@ -279,27 +280,23 @@ export function StandardRewardOverlay({
         />
       )}
 
-      {/* Tap-to-skip during present reveal */}
-      {isPresent && presentPhase === 'celebrate' && canSkip && (
+      {/* Silent tap-to-skip during reveal — no on-screen label */}
+      {showPresentReveal && canSkip && (
         <Pressable
-          style={styles.skipButton}
+          style={StyleSheet.absoluteFill}
           onPress={handleSkip}
           accessibilityRole="button"
           accessibilityLabel="Skip party celebration"
-        >
-          <Text style={styles.skipHint}>Tap to continue</Text>
-        </Pressable>
+        />
       )}
 
       {isExchange && !isPresent && onSkip && canSkip && (
         <Pressable
-          style={styles.skipButton}
+          style={StyleSheet.absoluteFill}
           onPress={handleSkip}
           accessibilityRole="button"
           accessibilityLabel="Skip party celebration"
-        >
-          <Text style={styles.skipHint}>Tap to continue</Text>
-        </Pressable>
+        />
       )}
     </View>
   );
@@ -354,23 +351,5 @@ const styles = StyleSheet.create({
     color: REWARD_PALETTE.softGray,
     textAlign: 'center',
     marginTop: '40%',
-  },
-  skipButton: {
-    position: 'absolute',
-    bottom: 24,
-    alignSelf: 'center',
-    zIndex: 20,
-  },
-  skipHint: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#1B4332',
-    backgroundColor: 'rgba(255,253,249,0.95)',
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 10,
-    overflow: 'hidden',
-    borderWidth: 2,
-    borderColor: '#1B4332',
   },
 });
