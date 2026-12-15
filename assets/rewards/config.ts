@@ -3,6 +3,19 @@
  * and update the requires below — game code imports tiers from utils/rewards.
  */
 
+/**
+ * Streak edge-fire placeholder (Noto emoji flames). One knob for later tuning —
+ * research may retire or redesign this; do not scatter toggles elsewhere.
+ * - off: never show
+ * - subtle: thinner / fewer flames
+ * - full: current dense band (default)
+ */
+export type EdgeFireMode = 'off' | 'subtle' | 'full';
+
+export const rewardConfig = {
+  edgeFire: 'full' as EdgeFireMode,
+};
+
 export type RewardTier = 'match' | 'streak3' | 'streak5' | 'streak10' | 'finale';
 
 export type LottieKey = 'match' | 'streak' | 'finale';

@@ -21,7 +21,8 @@ import { Card } from '../components/Card';
 import { DraggableCard } from '../components/DraggableCard';
 import { FeedbackOverlay } from '../components/FeedbackOverlay';
 import { PartyMeter } from '../components/rewards/PartyMeter';
-import { EdgeFire } from '../components/rewards/EdgeFire';
+import { EdgeFire, EDGE_FIRE_SAFE_INSET } from '../components/rewards/EdgeFire';
+import { rewardConfig } from '../assets/rewards/config';
 import { loadSounds, unloadSounds, SoundId } from '../utils/sound';
 import { playRewardFeedback } from '../utils/rewards';
 import { classifyOutcome, PARTY_METER_CAPACITY, type RewardPlan } from '../utils/rewardEngine';
@@ -331,7 +332,12 @@ export default function GameScreen() {
         </View>
       </View>
 
-      <EdgeFire level={edgeFire} topInset={playTop} />
+      {/* Edge fire under HUD; above panel fills (inset), below dragging card. */}
+      <EdgeFire
+        level={rewardConfig.edgeFire === 'off' ? 0 : edgeFire}
+        topInset={playTop}
+        mode={rewardConfig.edgeFire}
+      />
 
       <View
         style={[
@@ -341,22 +347,37 @@ export default function GameScreen() {
             height: playHeight,
           },
         ]}
+        pointerEvents="box-none"
       >
         <View
           style={[
             styles.deckArea,
             {
               width: deckWidth,
-              zIndex: dragging ? 5000 : 20,
-              elevation: dragging ? 30 : 2,
+              // Keep panel stacking stable during drag so the left flame rim
+              // is never covered by an elevated opaque deck chrome.
+              zIndex: 20,
+              elevation: 2,
             },
           ]}
+          pointerEvents="box-none"
         >
+          {/* Opaque fill inset from the left rim so EdgeFire stays visible. */}
+          <View
+            style={[
+              styles.deckPanelFill,
+              { left: EDGE_FIRE_SAFE_INSET },
+            ]}
+            pointerEvents="none"
+          />
           <Pressable onPress={handleExit} style={styles.exitButton}>
             <Text style={styles.exitText}>✕</Text>
           </Pressable>
           <Text style={styles.deckLabel}>Draw Pile</Text>
-          <View style={[styles.deckStack, dragging && styles.deckStackDragging]}>
+          <View
+            style={[styles.deckStack, dragging && styles.deckStackDragging]}
+            pointerEvents="box-none"
+          >
             {remaining > 2 && (
               <View style={[styles.stackShadow, { width: drawCardW, height: drawCardH, borderRadius: BORDER_RADIUS.card, top: 8, left: 8 }]} />
             )}
@@ -407,6 +428,7 @@ export default function GameScreen() {
         <View
           style={[styles.gridArea, { width: gridWidth, zIndex: 1 }]}
           onLayout={() => setTimeout(measureAllCards, 100)}
+          pointerEvents="box-none"
         >
           <Animated.View
             style={[
@@ -539,14 +561,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: SPACING.xs,
-    backgroundColor: COLORS.backgroundAlt,
+    // Transparent — opaque fill is deckPanelFill, inset for the flame rim.
+    backgroundColor: 'transparent',
     borderRightWidth: 3,
     borderRightColor: COLORS.cardBorder,
     overflow: 'visible',
   },
+  deckPanelFill: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: COLORS.backgroundAlt,
+    zIndex: 0,
+  },
   exitButton: {
     position: 'absolute',
-    top: SPACING.xs, left: SPACING.xs,
+    top: SPACING.xs, left: SPACING.xs + EDGE_FIRE_SAFE_INSET * 0.35,
     width: 28, height: 28, borderRadius: 14,
     backgroundColor: COLORS.coral,
     alignItems: 'center', justifyContent: 'center',
@@ -557,6 +585,7 @@ const styles = StyleSheet.create({
   deckLabel: {
     fontSize: FONT_SIZE.sm, fontWeight: '800', color: COLORS.orange,
     marginBottom: SPACING.sm, textTransform: 'uppercase', letterSpacing: 1,
+    zIndex: 2,
   },
   deckStack: {
     alignItems: 'center',
@@ -565,8 +594,9 @@ const styles = StyleSheet.create({
     zIndex: 100,
   },
   deckStackDragging: {
+    // Card floats above EdgeFire (60) and grid; panel fill stays put.
     zIndex: 10000,
-    elevation: 40,
+    elevation: 50,
   },
   stackShadow: {
     position: 'absolute',
