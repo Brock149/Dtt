@@ -79,6 +79,8 @@ export default function GameScreen() {
   const lastStampRef = useRef<CharacterId | null>(null);
   /** Ref so dismiss/skip sees the latest row-complete flag (avoids stale closure). */
   const pendingRowCompleteRef = useRef(false);
+  /** Defer next-trial card swap until celebration ends (avoid mid-juice shuffle). */
+  const pendingAdvanceRef = useRef(false);
 
   const [activePlan, setActivePlan] = useState<RewardPlan | null>(null);
   const [tokenCount, setTokenCount] = useState(getRewardTokens());
@@ -222,6 +224,13 @@ export default function GameScreen() {
     setPendingRowComplete(next);
   }, []);
 
+  const flushPendingAdvance = useCallback(() => {
+    clearResult();
+    if (!pendingAdvanceRef.current) return;
+    pendingAdvanceRef.current = false;
+    advanceToNextCard();
+  }, [advanceToNextCard, clearResult]);
+
   const clearRewardOverlay = useCallback(() => {
     // Full Pokedex row → bigger payoff already played; reset silhouettes for next cycle.
     if (pendingRowCompleteRef.current) {
@@ -236,7 +245,9 @@ export default function GameScreen() {
     setSlamStampId(null);
     // Critical: bump dragEpoch + clear dragging so PanResponder remounts after meter-full.
     setInteraction((s) => endOverlay(s));
-  }, [markRowComplete, profileId]);
+    // Card swap waited through the whole reward (incl. Present bonus).
+    flushPendingAdvance();
+  }, [markRowComplete, profileId, flushPendingAdvance]);
 
   const onDraggingChange = useCallback((next: boolean) => {
     setInteraction((s) => setInteractionDragging(s, next));
@@ -284,6 +295,10 @@ export default function GameScreen() {
       outcome,
       streakAfter: state.currentStreak,
     });
+
+    // Juice FIRST — SFX before React state / overlay mount / any settle animation.
+    void playRewardFeedback(plan);
+
     setActivePlan(plan);
     setTokenCount(getRewardTokens());
     setMeterPop(plan.addToken || plan.tokenExchange);
@@ -291,7 +306,6 @@ export default function GameScreen() {
     setInteraction((s) =>
       beginOverlay(s, { tokenExchange: plan.tokenExchange })
     );
-    void playRewardFeedback(plan);
 
     if (plan.showPresent) {
       const stamp = pickStampToAward(unlockedStamps, lastStampRef.current);
@@ -311,25 +325,19 @@ export default function GameScreen() {
     if (advanceTimer.current) clearTimeout(advanceTimer.current);
     if (dismissTimer.current) clearTimeout(dismissTimer.current);
 
-    const advanceAt =
-      plan.outcome === 'independent_correct'
-        ? Math.min(550, plan.durationMs)
-        : plan.durationMs;
+    // Hold next-trial card swap until celebration ends (no mid-juice shuffle/swap).
+    // Flushed in clearRewardOverlay — covers normal juice and Present bonus.
+    pendingAdvanceRef.current = result === 'correct';
 
-    advanceTimer.current = setTimeout(() => {
-      clearResult();
-      if (result === 'correct') {
-        advanceToNextCard();
-      }
-    }, advanceAt);
-
-    // Party Present is interactive — overlay dismisses itself after open/celebrate.
-    if (!plan.showPresent) {
-      dismissTimer.current = setTimeout(() => {
-        clearRewardOverlay();
-      }, plan.durationMs);
+    if (plan.showPresent) {
+      // Overlay dismisses itself after match juice + Present; then flush advance.
+      return;
     }
-  }, [advanceToNextCard, clearResult, clearRewardOverlay, unlockedStamps, markRowComplete]);
+
+    dismissTimer.current = setTimeout(() => {
+      clearRewardOverlay();
+    }, plan.durationMs);
+  }, [clearRewardOverlay, unlockedStamps, markRowComplete]);
 
   const skipExchange = useCallback(() => {
     if (dismissTimer.current) clearTimeout(dismissTimer.current);
@@ -348,7 +356,7 @@ export default function GameScreen() {
 
   const handleDrop = useCallback(
     (dropX: number, dropY: number): boolean => {
-      measureAllCards();
+      // Use cached rects — don't block juice on a fresh measure pass.
       let hitCard: string | null = null;
       let bestDist = Infinity;
       for (const card of exampleCards) {
@@ -366,8 +374,11 @@ export default function GameScreen() {
       }
       if (hitCard) {
         const result = onSelectTarget(hitCard);
+        // Refresh hit targets after the trial, not before juice.
+        requestAnimationFrame(() => measureAllCards());
         return result === 'correct';
       }
+      requestAnimationFrame(() => measureAllCards());
       return false;
     },
     [exampleCards, matchedIds, fadedCardIds, measureAllCards, onSelectTarget]

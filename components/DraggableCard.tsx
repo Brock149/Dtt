@@ -56,29 +56,28 @@ export function DraggableCard({
       }),
 
       onPanResponderRelease: (_, gesture) => {
-        Animated.spring(scaleAnim, {
-          toValue: 1,
-          useNativeDriver: false,
-        }).start();
-
+        // Recognize correct + fire juice BEFORE settle animation — don't wait for drop to finish.
         const wasCorrect = onDropped(gesture.moveX, gesture.moveY);
         setDrag(false);
 
         if (wasCorrect) {
           locked.current = true;
           Animated.parallel([
-            Animated.timing(opacityAnim, {
-              toValue: 0,
-              duration: 400,
-              delay: 300,
-              useNativeDriver: false,
-            }),
             Animated.spring(scaleAnim, {
               toValue: 0.6,
               useNativeDriver: false,
             }),
+            Animated.timing(opacityAnim, {
+              toValue: 0,
+              duration: 280,
+              useNativeDriver: false,
+            }),
           ]).start();
         } else {
+          Animated.spring(scaleAnim, {
+            toValue: 1,
+            useNativeDriver: false,
+          }).start();
           Animated.spring(pan, {
             toValue: { x: 0, y: 0 },
             useNativeDriver: false,
