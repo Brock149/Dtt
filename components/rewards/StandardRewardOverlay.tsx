@@ -30,7 +30,10 @@ interface StandardRewardOverlayProps {
   onSkip?: () => void;
 }
 
-/** Party Arcade celebration — BIG Noto emoji + abstract FX only. */
+/**
+ * Party Arcade celebration — visuals never steal the pan responder.
+ * Skip is a small button only (full-screen Pressable broke Android drag after meter-full).
+ */
 export function StandardRewardOverlay({
   plan,
   onDismiss,
@@ -151,137 +154,132 @@ export function StandardRewardOverlay({
   const burstSize = Math.min(width, height) * (reduceMotion ? 0.45 : 0.85);
   const showHeavyFx = !reduceMotion;
 
-  const content = (
-    <>
-      <Animated.View
-        style={[
-          styles.vignette,
-          {
-            backgroundColor: plan.tokenExchange
-              ? REWARD_PALETTE.pastelYellow
-              : REWARD_PALETTE.teal,
-          },
-          vignetteStyle,
-        ]}
-      />
-
-      {showHeavyFx && plan.showConfettiCannons && (
-        <ConfettiCannons count={plan.particleCount} durationMs={plan.durationMs} />
-      )}
-
-      {plan.showStarburst && (
-        <LottieView
-          source={FX_LOTTIE.starburst}
-          autoPlay
-          loop={false}
-          style={{
-            position: 'absolute',
-            width: burstSize,
-            height: burstSize,
-          }}
-        />
-      )}
-
-      {showHeavyFx && plan.showFireworks && (
-        <>
-          <LottieView
-            source={CHARACTER_LOTTIE.collision}
-            autoPlay
-            loop={false}
-            style={{
-              position: 'absolute',
-              width: width * 0.55,
-              height: width * 0.55,
-              left: width * 0.05,
-              top: height * 0.08,
-            }}
-          />
-          <LottieView
-            source={CHARACTER_LOTTIE.party_popper}
-            autoPlay
-            loop={false}
-            style={{
-              position: 'absolute',
-              width: width * 0.5,
-              height: width * 0.5,
-              right: width * 0.05,
-              top: height * 0.1,
-            }}
-          />
-          <LottieView
-            source={FX_LOTTIE.confetti_cannon}
-            autoPlay
-            loop={false}
-            style={{
-              position: 'absolute',
-              width: width * 0.7,
-              height: height * 0.7,
-              top: height * 0.05,
-            }}
-          />
-        </>
-      )}
-
-      {showHeavyFx && plan.tokenExchange && (
-        <LottieView
-          source={FX_LOTTIE.finale_confetti}
-          autoPlay
-          loop={false}
-          style={{
-            position: 'absolute',
-            width: width,
-            height: height,
-          }}
-        />
-      )}
-
-      <Animated.View style={[styles.characterWrap, charStyle]}>
-        <LottieView
-          source={characterSource}
-          autoPlay
-          loop={!reduceMotion}
-          style={{ width: charSize, height: charSize }}
-        />
-      </Animated.View>
-
-      {plan.wordPop && (
-        <Animated.View style={[styles.wordWrap, wordStyle]}>
-          <Text
-            style={[
-              styles.word,
-              {
-                fontSize: Math.min(52, Math.round(width * 0.09)),
-              },
-              plan.outcome === 'prompted_or_after_error_correct' && styles.wordSoft,
-            ]}
-          >
-            {plan.wordPop}
-          </Text>
-        </Animated.View>
-      )}
-
-      {isExchange && canSkip && (
-        <Text style={styles.skipHint}>Tap to continue</Text>
-      )}
-    </>
-  );
-
-  if (isExchange && onSkip) {
-    return (
-      <Pressable
-        style={styles.overlay}
-        onPress={handleSkip}
-        accessibilityRole="button"
-        accessibilityLabel="Skip party celebration"
-      >
-        {content}
-      </Pressable>
-    );
-  }
-
   return (
-    <View style={styles.overlay} pointerEvents="none">
-      {content}
+    <View style={styles.overlay} pointerEvents="box-none">
+      {/* Visuals never capture touches — keeps PanResponder alive after meter-full. */}
+      <View style={StyleSheet.absoluteFill} pointerEvents="none">
+        <Animated.View
+          style={[
+            styles.vignette,
+            {
+              backgroundColor: plan.tokenExchange
+                ? REWARD_PALETTE.pastelYellow
+                : REWARD_PALETTE.teal,
+            },
+            vignetteStyle,
+          ]}
+        />
+
+        {showHeavyFx && plan.showConfettiCannons && (
+          <ConfettiCannons count={plan.particleCount} durationMs={plan.durationMs} />
+        )}
+
+        {plan.showStarburst && (
+          <LottieView
+            source={FX_LOTTIE.starburst}
+            autoPlay
+            loop={false}
+            style={{
+              position: 'absolute',
+              width: burstSize,
+              height: burstSize,
+              alignSelf: 'center',
+              top: (height - burstSize) / 2,
+            }}
+          />
+        )}
+
+        {showHeavyFx && plan.showFireworks && (
+          <>
+            <LottieView
+              source={CHARACTER_LOTTIE.collision}
+              autoPlay
+              loop={false}
+              style={{
+                position: 'absolute',
+                width: width * 0.55,
+                height: width * 0.55,
+                left: width * 0.05,
+                top: height * 0.08,
+              }}
+            />
+            <LottieView
+              source={CHARACTER_LOTTIE.party_popper}
+              autoPlay
+              loop={false}
+              style={{
+                position: 'absolute',
+                width: width * 0.5,
+                height: width * 0.5,
+                right: width * 0.05,
+                top: height * 0.1,
+              }}
+            />
+            <LottieView
+              source={FX_LOTTIE.confetti_cannon}
+              autoPlay
+              loop={false}
+              style={{
+                position: 'absolute',
+                width: width * 0.7,
+                height: height * 0.7,
+                top: height * 0.05,
+              }}
+            />
+          </>
+        )}
+
+        {showHeavyFx && plan.tokenExchange && (
+          <LottieView
+            source={FX_LOTTIE.finale_confetti}
+            autoPlay
+            loop={false}
+            style={{
+              position: 'absolute',
+              width: width,
+              height: height,
+            }}
+          />
+        )}
+
+        <View style={styles.centerColumn}>
+          <Animated.View style={[styles.characterWrap, charStyle]}>
+            <LottieView
+              source={characterSource}
+              autoPlay
+              loop={!reduceMotion}
+              style={{ width: charSize, height: charSize }}
+            />
+          </Animated.View>
+
+          {plan.wordPop && (
+            <Animated.View style={[styles.wordWrap, wordStyle]}>
+              <Text
+                style={[
+                  styles.word,
+                  {
+                    fontSize: Math.min(52, Math.round(width * 0.09)),
+                  },
+                  plan.outcome === 'prompted_or_after_error_correct' && styles.wordSoft,
+                ]}
+              >
+                {plan.wordPop}
+              </Text>
+            </Animated.View>
+          )}
+        </View>
+      </View>
+
+      {isExchange && onSkip && canSkip && (
+        <Pressable
+          style={styles.skipButton}
+          onPress={handleSkip}
+          accessibilityRole="button"
+          accessibilityLabel="Skip party celebration"
+        >
+          <Text style={styles.skipHint}>Tap to continue</Text>
+        </Pressable>
+      )}
     </View>
   );
 }
@@ -289,12 +287,15 @@ export function StandardRewardOverlay({
 const styles = StyleSheet.create({
   overlay: {
     ...StyleSheet.absoluteFillObject,
-    alignItems: 'center',
-    justifyContent: 'center',
     zIndex: 1000,
   },
   vignette: {
     ...StyleSheet.absoluteFillObject,
+  },
+  centerColumn: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   characterWrap: {
     zIndex: 5,
@@ -327,18 +328,25 @@ const styles = StyleSheet.create({
     fontSize: 22,
     fontWeight: '700',
     color: REWARD_PALETTE.softGray,
+    textAlign: 'center',
+    marginTop: '40%',
+  },
+  skipButton: {
+    position: 'absolute',
+    bottom: 24,
+    alignSelf: 'center',
+    zIndex: 20,
   },
   skipHint: {
-    position: 'absolute',
-    bottom: 28,
-    zIndex: 8,
     fontSize: 14,
     fontWeight: '700',
     color: '#1B4332',
-    backgroundColor: 'rgba(255,253,249,0.9)',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    backgroundColor: 'rgba(255,253,249,0.95)',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
     borderRadius: 10,
     overflow: 'hidden',
+    borderWidth: 2,
+    borderColor: '#1B4332',
   },
 });

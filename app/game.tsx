@@ -30,6 +30,13 @@ import {
 } from '../utils/rewardSession';
 import { computeCardLayout } from '../utils/cardLayout';
 import { refreshReduceMotion } from '../utils/reduceMotion';
+import {
+  beginOverlay,
+  endOverlay,
+  initialInteractionState,
+  setDragging as setInteractionDragging,
+  type InteractionState,
+} from '../utils/rewardInteraction';
 import { useSettingsStore } from '../stores/settingsStore';
 
 interface AbsoluteRect { x: number; y: number; width: number; height: number; }
@@ -61,8 +68,10 @@ export default function GameScreen() {
   const [tokenCount, setTokenCount] = useState(getRewardTokens());
   const [meterPop, setMeterPop] = useState(false);
   const [edgeFire, setEdgeFire] = useState(getEdgeFireLevel());
-  const [dragging, setDragging] = useState(false);
+  const [interaction, setInteraction] = useState<InteractionState>(initialInteractionState);
   const [snapCardId, setSnapCardId] = useState<string | null>(null);
+  const dragging = interaction.dragging;
+  const dragEpoch = interaction.dragEpoch;
 
   const soundPref = useSettingsStore((s) => s.getSetting<SoundId>('rewardSound', 'correct'));
 
@@ -178,6 +187,12 @@ export default function GameScreen() {
   const clearRewardOverlay = useCallback(() => {
     setActivePlan(null);
     setMeterPop(false);
+    // Critical: bump dragEpoch + clear dragging so PanResponder remounts after meter-full.
+    setInteraction((s) => endOverlay(s));
+  }, []);
+
+  const onDraggingChange = useCallback((next: boolean) => {
+    setInteraction((s) => setInteractionDragging(s, next));
   }, []);
 
   const runConsequence = useCallback((
@@ -198,6 +213,9 @@ export default function GameScreen() {
     setTokenCount(getRewardTokens());
     setMeterPop(plan.addToken || plan.tokenExchange);
     setEdgeFire(getEdgeFireLevel());
+    setInteraction((s) =>
+      beginOverlay(s, { tokenExchange: plan.tokenExchange })
+    );
     void playRewardFeedback(plan);
 
     if (result === 'correct' && targetId) {
@@ -344,7 +362,7 @@ export default function GameScreen() {
             )}
             {currentCard ? (
               <DraggableCard
-                key={`${currentCard.definition.id}-${currentDrawIndex}`}
+                key={`${currentCard.definition.id}-${currentDrawIndex}-${dragEpoch}`}
                 emoji={currentCard.definition.emoji}
                 imageUri={currentCard.definition.imageUri}
                 label={currentCard.definition.label}
@@ -353,7 +371,7 @@ export default function GameScreen() {
                 cardWidth={drawCardW}
                 cardHeight={drawCardH}
                 onDropped={handleDrop}
-                onDraggingChange={setDragging}
+                onDraggingChange={onDraggingChange}
               />
             ) : (
               <View style={[styles.emptyDeck, { width: drawCardW, height: drawCardH, borderRadius: BORDER_RADIUS.card }]}>

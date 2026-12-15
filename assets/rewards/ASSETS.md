@@ -45,7 +45,7 @@ https://lottiefiles.com/page/license
 | Asset | Notes |
 |---|---|
 | `ConfettiCannons.tsx` | Dual-corner Reanimated particles |
-| `EdgeFire.tsx` | Edge glow + ember blobs (no corner emoji collision with HUD) |
+| `EdgeFire.tsx` | Looping Noto `fire` Lotties at corners + mid-edges under HUD (build 16 restored; plain circles were a regression) |
 | `PartyMeter.tsx` | Slim rainbow Party meter in HUD band |
 
 ## Runtime libs
