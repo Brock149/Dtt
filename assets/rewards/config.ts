@@ -9,10 +9,9 @@ export type LottieKey = 'match' | 'streak' | 'finale';
 
 /** Bundled Lottie JSON — swap files + update requires to change art. */
 export const REWARD_LOTTIE: Record<LottieKey, ReturnType<typeof require>> = {
-  // Short "Successful" clip for everyday correct + early streaks
-  match: require('./lottie/streak-stars.json'),
-  streak: require('./lottie/streak-stars.json'),
-  // Party cannons for big moments
+  // Abstract sparkle / confetti only — no scene Lotties
+  match: require('./lottie/match-sparkle.json'),
+  streak: require('./lottie/match-sparkle.json'),
   finale: require('./lottie/finale-confetti.json'),
 };
 

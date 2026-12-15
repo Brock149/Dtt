@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import { Animated, PanResponder, StyleSheet, Text, Image, View } from 'react-native';
 import { COLORS, BORDER_RADIUS, SPACING } from '../constants/theme';
 
@@ -12,6 +12,8 @@ interface DraggableCardProps {
   cardHeight: number;
   /** Return true if the drop was a correct match, false otherwise. */
   onDropped: (dropX: number, dropY: number) => boolean;
+  /** Notify parent so deck chrome can raise stacking context on iOS. */
+  onDraggingChange?: (dragging: boolean) => void;
 }
 
 export function DraggableCard({
@@ -23,11 +25,18 @@ export function DraggableCard({
   cardWidth,
   cardHeight,
   onDropped,
+  onDraggingChange,
 }: DraggableCardProps) {
   const pan = useRef(new Animated.ValueXY()).current;
   const scaleAnim = useRef(new Animated.Value(1)).current;
   const opacityAnim = useRef(new Animated.Value(1)).current;
   const locked = useRef(false);
+  const [dragging, setDragging] = useState(false);
+
+  const setDrag = (next: boolean) => {
+    setDragging(next);
+    onDraggingChange?.(next);
+  };
 
   const panResponder = useRef(
     PanResponder.create({
@@ -35,6 +44,7 @@ export function DraggableCard({
       onMoveShouldSetPanResponder: () => !locked.current,
 
       onPanResponderGrant: () => {
+        setDrag(true);
         Animated.spring(scaleAnim, {
           toValue: 1.1,
           useNativeDriver: false,
@@ -52,6 +62,7 @@ export function DraggableCard({
         }).start();
 
         const wasCorrect = onDropped(gesture.moveX, gesture.moveY);
+        setDrag(false);
 
         if (wasCorrect) {
           locked.current = true;
@@ -74,6 +85,14 @@ export function DraggableCard({
           }).start();
         }
       },
+
+      onPanResponderTerminate: () => {
+        setDrag(false);
+        Animated.spring(pan, {
+          toValue: { x: 0, y: 0 },
+          useNativeDriver: false,
+        }).start();
+      },
     })
   ).current;
 
@@ -84,11 +103,14 @@ export function DraggableCard({
     <Animated.View
       style={[
         styles.card,
+        dragging && styles.cardDragging,
         {
           width: cardWidth,
           height: cardHeight,
           borderRadius: BORDER_RADIUS.card,
           opacity: opacityAnim,
+          zIndex: dragging ? 10000 : 999,
+          elevation: dragging ? 40 : 12,
           transform: [
             { translateX: pan.x },
             { translateY: pan.y },
@@ -131,8 +153,13 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,
     shadowRadius: 8,
-    elevation: 8,
+    elevation: 12,
     zIndex: 999,
+  },
+  cardDragging: {
+    shadowOpacity: 0.55,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 10 },
   },
   photo: {
     flex: 1,

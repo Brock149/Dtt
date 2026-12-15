@@ -1,7 +1,8 @@
 /**
  * Party Arcade cast — bundled Lottie requires (offline).
  * Noto Animated Emoji: Google, CC BY 4.0
- * FX: LottieFiles Simple License (see ASSETS.md)
+ * FX: abstract-only LottieFiles Simple License (see ASSETS.md)
+ * No scene / person / desk background Lotties.
  */
 
 export type CharacterId =
@@ -20,8 +21,7 @@ export type CharacterId =
 
 export type FxId =
   | 'confetti_cannon'
-  | 'stars_success'
-  | 'fireworks'
+  | 'starburst'
   | 'finale_confetti';
 
 export const CHARACTER_LOTTIE: Record<CharacterId, ReturnType<typeof require>> = {
@@ -39,10 +39,10 @@ export const CHARACTER_LOTTIE: Record<CharacterId, ReturnType<typeof require>> =
   confetti_ball: require('./lottie/noto/confetti-ball.json'),
 };
 
+/** Abstract FX only — never ship scene/person Lotties here. */
 export const FX_LOTTIE: Record<FxId, ReturnType<typeof require>> = {
   confetti_cannon: require('./lottie/fx/confetti-cannon.json'),
-  stars_success: require('./lottie/fx/stars-success.json'),
-  fireworks: require('./lottie/fx/fireworks.json'),
+  starburst: require('./lottie/match-sparkle.json'),
   finale_confetti: require('./lottie/finale-confetti.json'),
 };
 

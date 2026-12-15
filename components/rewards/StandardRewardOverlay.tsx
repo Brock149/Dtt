@@ -2,7 +2,6 @@ import React, { useEffect } from 'react';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import LottieView from 'lottie-react-native';
 import Animated, {
-  Easing,
   useAnimatedStyle,
   useSharedValue,
   withSequence,
@@ -19,7 +18,7 @@ interface StandardRewardOverlayProps {
   onDismiss: () => void;
 }
 
-/** Party Arcade celebration — BIG, obvious from arm’s length. */
+/** Party Arcade celebration — BIG Noto emoji + abstract FX only. */
 export function StandardRewardOverlay({ plan, onDismiss }: StandardRewardOverlayProps) {
   const { width, height } = useWindowDimensions();
   const charSize = Math.round(Math.min(width, height) * (plan.characterScale || 0.38));
@@ -94,6 +93,8 @@ export function StandardRewardOverlay({ plan, onDismiss }: StandardRewardOverlay
   const characterSource =
     plan.variant != null ? CHARACTER_LOTTIE[plan.variant] : CHARACTER_LOTTIE.party_face;
 
+  const burstSize = Math.min(width, height) * 0.85;
+
   return (
     <View style={styles.overlay} pointerEvents="none">
       <Animated.View
@@ -114,29 +115,56 @@ export function StandardRewardOverlay({ plan, onDismiss }: StandardRewardOverlay
 
       {plan.showStarburst && (
         <LottieView
-          source={FX_LOTTIE.stars_success}
+          source={FX_LOTTIE.starburst}
           autoPlay
           loop={false}
           style={{
             position: 'absolute',
-            width: Math.min(width, height) * 0.85,
-            height: Math.min(width, height) * 0.85,
+            width: burstSize,
+            height: burstSize,
           }}
         />
       )}
 
+      {/* Milestone “fireworks”: Noto explosion + popper only — no scene Lotties */}
       {plan.showFireworks && (
-        <LottieView
-          source={FX_LOTTIE.fireworks}
-          autoPlay
-          loop={false}
-          style={{
-            position: 'absolute',
-            width: width * 0.95,
-            height: height * 0.9,
-            top: 0,
-          }}
-        />
+        <>
+          <LottieView
+            source={CHARACTER_LOTTIE.collision}
+            autoPlay
+            loop={false}
+            style={{
+              position: 'absolute',
+              width: width * 0.55,
+              height: width * 0.55,
+              left: width * 0.05,
+              top: height * 0.08,
+            }}
+          />
+          <LottieView
+            source={CHARACTER_LOTTIE.party_popper}
+            autoPlay
+            loop={false}
+            style={{
+              position: 'absolute',
+              width: width * 0.5,
+              height: width * 0.5,
+              right: width * 0.05,
+              top: height * 0.1,
+            }}
+          />
+          <LottieView
+            source={FX_LOTTIE.confetti_cannon}
+            autoPlay
+            loop={false}
+            style={{
+              position: 'absolute',
+              width: width * 0.7,
+              height: height * 0.7,
+              top: height * 0.05,
+            }}
+          />
+        </>
       )}
 
       {plan.tokenExchange && (
@@ -176,13 +204,6 @@ export function StandardRewardOverlay({ plan, onDismiss }: StandardRewardOverlay
           </Text>
         </Animated.View>
       )}
-
-      {plan.milestone != null && plan.milestone !== 'plus5' && (
-        <Text style={styles.milestoneTag}>
-          {plan.milestone === 10 ? '🔥 x10' : `🔥 x${plan.milestone}`}
-        </Text>
-      )}
-      {plan.milestone === 'plus5' && <Text style={styles.milestoneTag}>🔥 STREAK</Text>}
     </View>
   );
 }
@@ -223,22 +244,6 @@ const styles = StyleSheet.create({
   wordSoft: {
     color: '#2A9D8F',
     fontSize: 28,
-  },
-  milestoneTag: {
-    position: 'absolute',
-    top: 56,
-    right: 20,
-    zIndex: 7,
-    fontSize: 28,
-    fontWeight: '900',
-    color: '#FFF',
-    backgroundColor: '#E76F51',
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 14,
-    overflow: 'hidden',
-    borderWidth: 3,
-    borderColor: '#FFF',
   },
   tryAgain: {
     fontSize: 22,

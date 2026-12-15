@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useCallback, useState } from 'react';
+import React, { useEffect, useRef, useCallback, useState, useMemo } from 'react';
 import {
   StyleSheet,
   Text,
@@ -22,15 +22,19 @@ import { PartyMeter } from '../components/rewards/PartyMeter';
 import { EdgeFire } from '../components/rewards/EdgeFire';
 import { loadSounds, unloadSounds, SoundId } from '../utils/sound';
 import { playRewardFeedback } from '../utils/rewards';
-import { classifyOutcome, type RewardPlan } from '../utils/rewardEngine';
+import { classifyOutcome, PARTY_METER_CAPACITY, type RewardPlan } from '../utils/rewardEngine';
 import {
   consumeRewardPlan,
   getEdgeFireLevel,
   getRewardTokens,
 } from '../utils/rewardSession';
+import { computeCardLayout } from '../utils/cardLayout';
 import { useSettingsStore } from '../stores/settingsStore';
 
 interface AbsoluteRect { x: number; y: number; width: number; height: number; }
+
+/** Fixed top HUD height (below safe-area inset). */
+const HUD_BAND = 52;
 
 export default function GameScreen() {
   const router = useRouter();
@@ -54,8 +58,14 @@ export default function GameScreen() {
   const [tokenCount, setTokenCount] = useState(getRewardTokens());
   const [meterPop, setMeterPop] = useState(false);
   const [edgeFire, setEdgeFire] = useState(getEdgeFireLevel());
+  const [dragging, setDragging] = useState(false);
 
   const soundPref = useSettingsStore((s) => s.getSetting<SoundId>('rewardSound', 'correct'));
+
+  // Root SafeAreaView already clears the notch; keep a small HUD margin inside that.
+  const hudTop = 8;
+  const hudHeight = HUD_BAND;
+  const playTop = hudTop + hudHeight + 4;
 
   useEffect(() => {
     if (!useGameStore.getState().gameStarted) router.replace('/setup');
@@ -105,23 +115,27 @@ export default function GameScreen() {
   useEffect(() => {
     const t = setTimeout(measureAllCards, 500);
     return () => clearTimeout(t);
-  }, [measureAllCards, matchedIds]);
+  }, [measureAllCards, matchedIds, playTop]);
 
-  const compact  = screenH < 500;
-  const deckWidth = Math.floor(screenW * 0.22);
+  const compact = screenH < 500;
+  const roomy = Math.min(screenW, screenH) >= 700;
+  const deckWidth = Math.floor(screenW * (compact ? 0.2 : 0.22));
   const gridWidth = screenW - deckWidth;
-  const cols = numberOfPairs <= 3 ? 1 : numberOfPairs <= 6 ? 2 : numberOfPairs <= 8 ? 3 : 4;
-  const rows = Math.ceil(numberOfPairs / cols);
-  const cardPadding = compact ? SPACING.xs : SPACING.sm;
-  const cardW = Math.floor(Math.min(
-    (gridWidth - cardPadding * (cols + 2) - SPACING.md * 2) / cols,
-    180
-  ));
-  const cardH = Math.floor(Math.min(
-    (screenH - cardPadding * (rows + 2) - SPACING.md * 2) / rows,
-    cardW * 1.25
-  ));
-  const drawCardW = Math.min(deckWidth * 0.7, compact ? 100 : 140);
+  const playHeight = Math.max(120, screenH - playTop - 8);
+
+  const layout = useMemo(
+    () =>
+      computeCardLayout({
+        count: numberOfPairs,
+        areaWidth: gridWidth - SPACING.md,
+        areaHeight: playHeight - SPACING.sm,
+        roomy,
+      }),
+    [numberOfPairs, gridWidth, playHeight, roomy]
+  );
+
+  const { cardWidth: cardW, cardHeight: cardH, gap: cardPadding } = layout;
+  const drawCardW = Math.min(deckWidth * 0.7, compact ? 90 : 130);
   const drawCardH = drawCardW * 1.3;
 
   useEffect(() => {
@@ -172,7 +186,6 @@ export default function GameScreen() {
 
     if (advanceTimer.current) clearTimeout(advanceTimer.current);
 
-    // Non-blocking for independent corrects: next trial unlocks early; juice keeps overlaying.
     const advanceAt =
       plan.outcome === 'independent_correct'
         ? Math.min(550, plan.durationMs)
@@ -192,7 +205,6 @@ export default function GameScreen() {
   }, [advanceToNextCard, clearResult]);
 
   const onSelectTarget = useCallback((targetId: string): 'correct' | 'incorrect' | null => {
-    // Independent juice is non-blocking; only lock during short incorrect/prompted windows.
     if (activePlan && activePlan.outcome !== 'independent_correct') return null;
     const wrongsBefore = useGameStore.getState().wrongsOnCurrentCard;
     const result = attemptMatch(targetId);
@@ -236,120 +248,163 @@ export default function GameScreen() {
     router.replace('/');
   };
 
+  const meterTrackW = Math.max(140, Math.min(screenW * 0.38, 280));
+
   return (
     <View style={styles.container}>
-      <View style={styles.topChrome} pointerEvents="box-none">
-        <PartyMeter filled={tokenCount} pop={meterPop} />
-        {currentStreak >= 3 && (
-          <View style={styles.streakPill}>
-            <Text style={styles.streakPillText}>🔥 x{currentStreak}</Text>
-          </View>
-        )}
-      </View>
-      <EdgeFire level={edgeFire} />
-
-      <View style={[styles.deckArea, { width: deckWidth }]}>
-        <Pressable onPress={handleExit} style={styles.exitButton}>
-          <Text style={styles.exitText}>✕</Text>
-        </Pressable>
-        <Text style={styles.deckLabel}>Draw Pile</Text>
-        <View style={styles.deckStack}>
-          {remaining > 2 && (
-            <View style={[styles.stackShadow, { width: drawCardW, height: drawCardH, borderRadius: BORDER_RADIUS.card, top: 8, left: 8 }]} />
-          )}
-          {remaining > 1 && (
-            <View style={[styles.stackShadow, { width: drawCardW, height: drawCardH, borderRadius: BORDER_RADIUS.card, top: 4, left: 4 }]} />
-          )}
-          {currentCard ? (
-            <DraggableCard
-              key={`${currentCard.definition.id}-${currentDrawIndex}`}
-              emoji={currentCard.definition.emoji}
-              imageUri={currentCard.definition.imageUri}
-              label={currentCard.definition.label}
-              showLabel={showLabels}
-              rotation={0}
-              cardWidth={drawCardW}
-              cardHeight={drawCardH}
-              onDropped={handleDrop}
-            />
-          ) : (
-            <View style={[styles.emptyDeck, { width: drawCardW, height: drawCardH, borderRadius: BORDER_RADIUS.card }]}>
-              <Text style={styles.emptyEmoji}>✨</Text>
-              <Text style={styles.emptyText}>Done!</Text>
+      {/* Fixed HUD band — never overlaps cards or edge glow */}
+      <View
+        style={[
+          styles.hudBand,
+          {
+            top: hudTop,
+            height: hudHeight,
+            paddingLeft: 10,
+            paddingRight: 10,
+          },
+        ]}
+        pointerEvents="box-none"
+      >
+        <View style={styles.hudLeft}>
+          <Text style={styles.hudLabel}>⭐ Party meter</Text>
+          <PartyMeter filled={tokenCount} pop={meterPop} trackWidth={meterTrackW} />
+        </View>
+        <View style={styles.hudRight}>
+          {currentStreak >= 3 && (
+            <View style={styles.streakPill}>
+              <Text style={styles.streakPillText}>🔥 x{currentStreak}</Text>
             </View>
           )}
+          <Text style={styles.starsCount}>
+            {tokenCount} of {PARTY_METER_CAPACITY}
+          </Text>
         </View>
-        <View style={styles.counter}>
-          {gameMode === 'infinite' ? (
-            <>
-              <Text style={styles.counterText}>{totalCorrect}/{infiniteConfig.targetCorrect}</Text>
-              <Text style={styles.counterLabel}>correct</Text>
-            </>
-          ) : (
-            <>
-              <Text style={styles.counterText}>{matchedIds.length}/{numberOfPairs}</Text>
-              <Text style={styles.counterLabel}>matched</Text>
-            </>
-          )}
-        </View>
-        {gameMode === 'infinite' && totalIncorrect > 0 && (
-          <View style={[styles.counter, { backgroundColor: COLORS.coral, marginTop: SPACING.xs }]}>
-            <Text style={styles.counterText}>{totalIncorrect}/{infiniteConfig.maxIncorrect}</Text>
-            <Text style={styles.counterLabel}>misses</Text>
-          </View>
-        )}
       </View>
 
+      <EdgeFire level={edgeFire} topInset={playTop} />
+
       <View
-        style={[styles.gridArea, { width: gridWidth }]}
-        onLayout={() => setTimeout(measureAllCards, 100)}
+        style={[
+          styles.playRow,
+          {
+            marginTop: playTop,
+            height: playHeight,
+          },
+        ]}
       >
-        <Animated.View
+        <View
           style={[
-            styles.grid,
+            styles.deckArea,
             {
-              maxWidth: gridWidth - SPACING.md,
-              maxHeight: screenH - SPACING.md,
-              opacity: gridOpacity,
-              transform: [{ scale: gridScale }],
+              width: deckWidth,
+              zIndex: dragging ? 5000 : 20,
+              elevation: dragging ? 30 : 2,
             },
           ]}
         >
-          {exampleCards.map((card) => (
-            <View
-              key={card.definition.id}
-              ref={(r) => { cardRefs.current[card.definition.id] = r as React.Component | null; }}
-              onLayout={() => {
-                const ref = cardRefs.current[card.definition.id];
-                if (!ref) return;
-                const handle = findNodeHandle(ref);
-                if (handle) {
-                  UIManager.measureInWindow(handle, (x, y, w, h) => {
-                    cardRects.current[card.definition.id] = { x, y, width: w, height: h };
-                  });
-                }
-              }}
-              style={{ margin: cardPadding / 2 }}
-            >
-              <Card
-                emoji={card.definition.emoji}
-                imageUri={card.definition.imageUri}
-                label={card.definition.label}
+          <Pressable onPress={handleExit} style={styles.exitButton}>
+            <Text style={styles.exitText}>✕</Text>
+          </Pressable>
+          <Text style={styles.deckLabel}>Draw Pile</Text>
+          <View style={[styles.deckStack, dragging && styles.deckStackDragging]}>
+            {remaining > 2 && (
+              <View style={[styles.stackShadow, { width: drawCardW, height: drawCardH, borderRadius: BORDER_RADIUS.card, top: 8, left: 8 }]} />
+            )}
+            {remaining > 1 && (
+              <View style={[styles.stackShadow, { width: drawCardW, height: drawCardH, borderRadius: BORDER_RADIUS.card, top: 4, left: 4 }]} />
+            )}
+            {currentCard ? (
+              <DraggableCard
+                key={`${currentCard.definition.id}-${currentDrawIndex}`}
+                emoji={currentCard.definition.emoji}
+                imageUri={currentCard.definition.imageUri}
+                label={currentCard.definition.label}
                 showLabel={showLabels}
-                rotation={card.rotation}
-                cardWidth={cardW}
-                cardHeight={cardH}
-                isMatched={matchedIds.includes(card.definition.id)}
-                isFaded={fadedCardIds.includes(card.definition.id)}
-                onPress={() => {
-                  if (matchedIds.includes(card.definition.id)) return;
-                  if (fadedCardIds.includes(card.definition.id)) return;
-                  onSelectTarget(card.definition.id);
-                }}
+                rotation={0}
+                cardWidth={drawCardW}
+                cardHeight={drawCardH}
+                onDropped={handleDrop}
+                onDraggingChange={setDragging}
               />
+            ) : (
+              <View style={[styles.emptyDeck, { width: drawCardW, height: drawCardH, borderRadius: BORDER_RADIUS.card }]}>
+                <Text style={styles.emptyEmoji}>✨</Text>
+                <Text style={styles.emptyText}>Done!</Text>
+              </View>
+            )}
+          </View>
+          <View style={styles.counter}>
+            {gameMode === 'infinite' ? (
+              <>
+                <Text style={styles.counterText}>{totalCorrect}/{infiniteConfig.targetCorrect}</Text>
+                <Text style={styles.counterLabel}>correct</Text>
+              </>
+            ) : (
+              <>
+                <Text style={styles.counterText}>{matchedIds.length}/{numberOfPairs}</Text>
+                <Text style={styles.counterLabel}>matched</Text>
+              </>
+            )}
+          </View>
+          {gameMode === 'infinite' && totalIncorrect > 0 && (
+            <View style={[styles.counter, { backgroundColor: COLORS.coral, marginTop: SPACING.xs }]}>
+              <Text style={styles.counterText}>{totalIncorrect}/{infiniteConfig.maxIncorrect}</Text>
+              <Text style={styles.counterLabel}>misses</Text>
             </View>
-          ))}
-        </Animated.View>
+          )}
+        </View>
+
+        <View
+          style={[styles.gridArea, { width: gridWidth, zIndex: 1 }]}
+          onLayout={() => setTimeout(measureAllCards, 100)}
+        >
+          <Animated.View
+            style={[
+              styles.grid,
+              {
+                maxWidth: gridWidth - SPACING.sm,
+                maxHeight: playHeight - SPACING.xs,
+                opacity: gridOpacity,
+                transform: [{ scale: gridScale }],
+              },
+            ]}
+          >
+            {exampleCards.map((card) => (
+              <View
+                key={card.definition.id}
+                ref={(r) => { cardRefs.current[card.definition.id] = r as React.Component | null; }}
+                onLayout={() => {
+                  const ref = cardRefs.current[card.definition.id];
+                  if (!ref) return;
+                  const handle = findNodeHandle(ref);
+                  if (handle) {
+                    UIManager.measureInWindow(handle, (x, y, w, h) => {
+                      cardRects.current[card.definition.id] = { x, y, width: w, height: h };
+                    });
+                  }
+                }}
+                style={{ margin: cardPadding / 2, zIndex: 1 }}
+              >
+                <Card
+                  emoji={card.definition.emoji}
+                  imageUri={card.definition.imageUri}
+                  label={card.definition.label}
+                  showLabel={showLabels}
+                  rotation={card.rotation}
+                  cardWidth={cardW}
+                  cardHeight={cardH}
+                  isMatched={matchedIds.includes(card.definition.id)}
+                  isFaded={fadedCardIds.includes(card.definition.id)}
+                  onPress={() => {
+                    if (matchedIds.includes(card.definition.id)) return;
+                    if (fadedCardIds.includes(card.definition.id)) return;
+                    onSelectTarget(card.definition.id);
+                  }}
+                />
+              </View>
+            ))}
+          </Animated.View>
+        </View>
       </View>
 
       {activePlan && (
@@ -367,30 +422,60 @@ export default function GameScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    flexDirection: 'row',
     backgroundColor: COLORS.background,
   },
-  topChrome: {
+  hudBand: {
     position: 'absolute',
-    top: 4,
     left: 0,
     right: 0,
-    zIndex: 70,
+    zIndex: 80,
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: 'rgba(255, 243, 224, 0.96)',
+    borderBottomWidth: 2,
+    borderBottomColor: COLORS.cardBorder,
+    paddingHorizontal: 10,
+  },
+  hudLeft: {
+    flex: 1,
+    justifyContent: 'center',
+    paddingRight: 8,
+  },
+  hudLabel: {
+    fontSize: FONT_SIZE.xs,
+    fontWeight: '900',
+    color: '#1B4332',
+    marginBottom: 2,
+  },
+  hudRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   streakPill: {
-    marginTop: 4,
     backgroundColor: '#E76F51',
-    paddingHorizontal: 16,
-    paddingVertical: 6,
-    borderRadius: 16,
-    borderWidth: 3,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    borderRadius: 12,
+    borderWidth: 2,
     borderColor: '#FFF',
   },
   streakPillText: {
     color: '#FFF',
     fontWeight: '900',
-    fontSize: FONT_SIZE.md,
+    fontSize: FONT_SIZE.sm,
+  },
+  starsCount: {
+    fontSize: FONT_SIZE.sm,
+    fontWeight: '800',
+    color: '#1B4332',
+    minWidth: 56,
+    textAlign: 'right',
+  },
+  playRow: {
+    flexDirection: 'row',
+    overflow: 'visible',
   },
   deckArea: {
     alignItems: 'center',
@@ -399,6 +484,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.backgroundAlt,
     borderRightWidth: 3,
     borderRightColor: COLORS.cardBorder,
+    overflow: 'visible',
   },
   exitButton: {
     position: 'absolute',
@@ -407,13 +493,23 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.coral,
     alignItems: 'center', justifyContent: 'center',
     elevation: 3,
+    zIndex: 30,
   },
   exitText: { fontSize: 16, color: COLORS.textInverse, fontWeight: 'bold' },
   deckLabel: {
     fontSize: FONT_SIZE.sm, fontWeight: '800', color: COLORS.orange,
     marginBottom: SPACING.sm, textTransform: 'uppercase', letterSpacing: 1,
   },
-  deckStack: { alignItems: 'center', justifyContent: 'center' },
+  deckStack: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'visible',
+    zIndex: 100,
+  },
+  deckStackDragging: {
+    zIndex: 10000,
+    elevation: 40,
+  },
   stackShadow: {
     position: 'absolute',
     backgroundColor: COLORS.surfaceSoft,
@@ -435,10 +531,17 @@ const styles = StyleSheet.create({
   counterText: { fontSize: FONT_SIZE.md, fontWeight: '900', color: COLORS.textInverse },
   counterLabel: { fontSize: FONT_SIZE.xs, color: COLORS.textInverse, fontWeight: '600', textTransform: 'uppercase' },
   gridArea: {
-    flex: 1, justifyContent: 'center', alignItems: 'center', padding: SPACING.sm,
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: SPACING.xs,
+    overflow: 'visible',
   },
   grid: {
-    flexDirection: 'row', flexWrap: 'wrap',
-    justifyContent: 'center', alignItems: 'center', alignContent: 'center',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    alignItems: 'center',
+    alignContent: 'center',
   },
 });

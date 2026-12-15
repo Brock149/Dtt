@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -8,25 +8,29 @@ import Animated, {
   withSequence,
   withTiming,
 } from 'react-native-reanimated';
-import { FONT_SIZE } from '../../constants/theme';
 import { PARTY_METER_CAPACITY } from '../../utils/rewardEngine';
 
 interface PartyMeterProps {
   filled: number;
   capacity?: number;
   pop?: boolean;
+  /** Explicit track width; defaults to a slim fraction of screen. */
+  trackWidth?: number;
 }
 
-/** Big Candy Crush / Guitar Hero–style Party meter across the top. */
+/** Slim Candy Crush–style rainbow fill for the HUD band. */
 export function PartyMeter({
   filled,
   capacity = PARTY_METER_CAPACITY,
   pop = false,
+  trackWidth,
 }: PartyMeterProps) {
   const { width } = useWindowDimensions();
   const scale = useSharedValue(1);
   const fillAnim = useSharedValue(filled / capacity);
   const shimmer = useSharedValue(0);
+
+  const barInner = trackWidth ?? Math.max(160, Math.min(width * 0.42, 320));
 
   useEffect(() => {
     fillAnim.value = withTiming(Math.max(0, Math.min(1, filled / capacity)), {
@@ -45,12 +49,10 @@ export function PartyMeter({
   useEffect(() => {
     if (!pop) return;
     scale.value = withSequence(
-      withTiming(1.1, { duration: 90 }),
-      withTiming(1, { duration: 160 })
+      withTiming(1.06, { duration: 80 }),
+      withTiming(1, { duration: 140 })
     );
   }, [pop, filled]);
-
-  const barInner = Math.max(280, width - 48);
 
   const barStyle = useAnimatedStyle(() => ({
     transform: [{ scale: scale.value }],
@@ -61,12 +63,11 @@ export function PartyMeter({
   }));
 
   const shimmerStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: -40 + shimmer.value * (barInner + 40) }],
+    transform: [{ translateX: -28 + shimmer.value * (barInner + 28) }],
   }));
 
   return (
-    <Animated.View style={[styles.wrap, { width: barInner + 8 }, barStyle]} pointerEvents="none">
-      <Text style={styles.label}>⭐ Party meter</Text>
+    <Animated.View style={[styles.wrap, { width: barInner }, barStyle]} pointerEvents="none">
       <View style={[styles.track, { width: barInner }]}>
         <Animated.View style={[styles.fillClip, fillStyle]}>
           <View style={[styles.rainbow, { width: barInner }]}>
@@ -81,31 +82,19 @@ export function PartyMeter({
           <View style={styles.spark} />
         </Animated.View>
       </View>
-      <Text style={styles.count}>
-        {filled}/{capacity} stars
-      </Text>
     </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
   wrap: {
-    alignSelf: 'center',
-    alignItems: 'center',
-    zIndex: 60,
-    marginTop: 2,
-  },
-  label: {
-    fontSize: FONT_SIZE.md,
-    fontWeight: '900',
-    color: '#1B4332',
-    marginBottom: 4,
+    justifyContent: 'center',
   },
   track: {
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: 'rgba(0,0,0,0.16)',
-    borderWidth: 3,
+    height: 14,
+    borderRadius: 8,
+    backgroundColor: 'rgba(0,0,0,0.14)',
+    borderWidth: 2,
     borderColor: '#FFF',
     overflow: 'hidden',
     justifyContent: 'center',
@@ -127,23 +116,17 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 0,
     bottom: 0,
-    width: 36,
+    width: 24,
     backgroundColor: 'rgba(255,255,255,0.35)',
   },
   spark: {
     position: 'absolute',
     right: 0,
-    top: 3,
-    bottom: 3,
-    width: 10,
-    borderRadius: 5,
+    top: 1,
+    bottom: 1,
+    width: 6,
+    borderRadius: 3,
     backgroundColor: '#FFF',
     opacity: 0.95,
-  },
-  count: {
-    marginTop: 3,
-    fontSize: FONT_SIZE.sm,
-    fontWeight: '800',
-    color: '#1B4332',
   },
 });
