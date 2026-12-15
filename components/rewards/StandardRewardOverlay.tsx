@@ -211,7 +211,13 @@ export function StandardRewardOverlay({
           />
         )}
 
-        <View style={styles.centerColumn}>
+        {/* Keep cast in the example-card area — never over the draw pile (~22% left). */}
+        <View
+          style={[
+            styles.centerColumn,
+            { paddingLeft: Math.round(width * 0.22), paddingRight: 8 },
+          ]}
+        >
           {plan.showSquad ? (
             <View style={styles.squadRow}>
               {SQUAD.map((id) => (

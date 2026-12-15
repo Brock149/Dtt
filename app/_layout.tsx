@@ -1,19 +1,25 @@
 import 'react-native-reanimated';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { StyleSheet, ActivityIndicator, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import * as Linking from 'expo-linking';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { COLORS } from '../constants/theme';
 import { useAuthStore } from '../stores/authStore';
 import { useProfileStore } from '../stores/profileStore';
 import { startMetricsSyncListener } from '../utils/sync';
 
+function isRewardPreviewUrl(url: string | null): boolean {
+  return !!url && url.includes('reward-preview');
+}
+
 function AuthGate({ children }: { children: React.ReactNode }) {
   const { session, loading, initialized, initialize } = useAuthStore();
   const segments = useSegments();
   const router = useRouter();
+  const [devPreviewUrl, setDevPreviewUrl] = useState<string | null>(null);
 
   useEffect(() => {
     if (!initialized) {
@@ -22,14 +28,38 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   }, [initialized]);
 
   useEffect(() => {
+    if (!__DEV__) return;
+    let alive = true;
+    Linking.getInitialURL().then((url) => {
+      if (alive && isRewardPreviewUrl(url)) setDevPreviewUrl(url);
+    });
+    const sub = Linking.addEventListener('url', ({ url }) => {
+      if (isRewardPreviewUrl(url)) setDevPreviewUrl(url);
+    });
+    return () => {
+      alive = false;
+      sub.remove();
+    };
+  }, []);
+
+  useEffect(() => {
     if (!initialized) return;
     const inAuth = segments[0] === 'auth';
-    if (!session && !inAuth) {
+    const inDevPreview =
+      __DEV__ && (segments[0] === 'reward-preview' || isRewardPreviewUrl(devPreviewUrl));
+    if (inDevPreview && segments[0] !== 'reward-preview' && devPreviewUrl) {
+      const q = devPreviewUrl.includes('streak=')
+        ? `?streak=${devPreviewUrl.split('streak=')[1]?.split(/[&#]/)[0] ?? '5'}`
+        : '?streak=5';
+      router.replace(`/reward-preview${q}` as never);
+      return;
+    }
+    if (!session && !inAuth && !inDevPreview) {
       router.replace('/auth/login');
     } else if (session && inAuth) {
       router.replace('/');
     }
-  }, [session, initialized, segments]);
+  }, [session, initialized, segments, devPreviewUrl]);
 
   const ensureProfile = useProfileStore((s) => s.ensureProfile);
 
