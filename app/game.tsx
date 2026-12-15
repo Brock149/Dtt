@@ -245,22 +245,27 @@ export default function GameScreen() {
       const stamp = pendingStamp;
       if (stamp) {
         logPresentOpen({ stampId: stamp, taps: opts.taps, skipped: opts.skipped });
-        if (!opts.skipped) {
-          setUnlockedStamps((prev) => {
-            const next = mergeStamp(prev, stamp);
-            void savePalStamps(profileId, next);
-            return next;
-          });
-          lastStampRef.current = stamp;
-          setSlamStampId(stamp);
-          // Clear slam sparkle after a beat so the row stays calm.
-          setTimeout(() => setSlamStampId((cur) => (cur === stamp ? null : cur)), 700);
-        } else {
-          markRowComplete(false);
-        }
+      }
+      if (opts.skipped) {
+        markRowComplete(false);
       }
     },
-    [pendingStamp, logPresentOpen, profileId, markRowComplete]
+    [pendingStamp, logPresentOpen, markRowComplete]
+  );
+
+  /** Fill silhouette when the revealed Pal lands in its slot. */
+  const onStampLanded = useCallback(
+    (stamp: CharacterId) => {
+      setUnlockedStamps((prev) => {
+        const next = mergeStamp(prev, stamp);
+        void savePalStamps(profileId, next);
+        return next;
+      });
+      lastStampRef.current = stamp;
+      setSlamStampId(stamp);
+      setTimeout(() => setSlamStampId((cur) => (cur === stamp ? null : cur)), 900);
+    },
+    [profileId]
   );
 
   const runConsequence = useCallback((
@@ -572,6 +577,7 @@ export default function GameScreen() {
             activePlan.showPresent ? pendingRowComplete : false
           }
           onPresentOpened={activePlan.showPresent ? onPresentOpened : undefined}
+          onStampLanded={activePlan.showPresent ? onStampLanded : undefined}
         />
       )}
     </View>

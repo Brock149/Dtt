@@ -14,15 +14,15 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import { CHARACTER_LOTTIE, FX_LOTTIE, SQUAD } from '../../assets/rewards/cast';
+import { FX_LOTTIE } from '../../assets/rewards/cast';
 import { REWARD_PALETTE } from '../../assets/rewards/palette';
 import type { CharacterId } from '../../assets/rewards/castMeta';
 import { TIMING, type RewardPlan } from '../../utils/rewardEngine';
 import { useReduceMotion } from '../../utils/reduceMotion';
 import { ConfettiCannons } from './ConfettiCannons';
 import { PalSquadActor } from './PalSquadActor';
+import { PalStampReveal } from './PalStampReveal';
 import { PartyPresent, PRESENT_SKIP_AFTER_MS } from './PartyPresent';
-import { StampSlam } from './StampSlam';
 
 export const EXCHANGE_SKIP_AFTER_MS = PRESENT_SKIP_AFTER_MS;
 
@@ -32,9 +32,11 @@ interface StandardRewardOverlayProps {
   onSkip?: () => void;
   /** Stamp awarded when Party Present opens (adds to celebration). */
   stampAward?: CharacterId | null;
-  /** This Present fills the last empty silhouette — bigger squad + confetti. */
+  /** This Present fills the last empty silhouette — bigger but calm payoff. */
   stampRowComplete?: boolean;
   onPresentOpened?: (opts: { taps: number; skipped: boolean }) => void;
+  /** Fired when the revealed Pal lands in its silhouette slot. */
+  onStampLanded?: (character: CharacterId) => void;
 }
 
 /** Party Arcade — Pal Squad stills + Party Present. Never blocks drag (box-none). */
@@ -45,13 +47,13 @@ export function StandardRewardOverlay({
   stampAward = null,
   stampRowComplete = false,
   onPresentOpened,
+  onStampLanded,
 }: StandardRewardOverlayProps) {
   const { width, height } = useWindowDimensions();
   const reduceMotion = useReduceMotion();
   const short = Math.min(width, height);
   const leadSize = Math.round(short * (plan.characterScale || 0.38));
   const buddySize = Math.round(leadSize * 0.72);
-  const squadSize = Math.round(short * 0.28);
 
   const wordScale = useSharedValue(0.2);
   const wordOpacity = useSharedValue(0);
@@ -83,37 +85,37 @@ export function StandardRewardOverlay({
         : reduceMotion
           ? 0.08
           : plan.showPresent
-            ? 0.22
+            ? 0.12
             : plan.centerMilestoneBurst
-              ? 0.16
+              ? 0.14
               : isGoodTry
                 ? 0.1
-                : 0.18;
+                : 0.16;
 
-    if (intensity > 0 && (!isPresent || presentPhase === 'celebrate')) {
+    if (intensity > 0 && !isPresent) {
       vignette.value = withSequence(
-        withTiming(intensity, { duration: 120 }),
+        withTiming(intensity, { duration: 180 }),
         withTiming(0, {
-          duration: Math.min(700, (plan.centerMilestoneBurst ? 500 : plan.durationMs) * 0.5),
+          duration: Math.min(1100, (plan.centerMilestoneBurst ? 900 : plan.durationMs) * 0.55),
         })
       );
     }
 
-    // Auto-dismiss only for non-present juice (present waits for open).
+    // Auto-dismiss only for non-present juice (present waits for open + reveal).
     if (isPresent) return;
 
     if (plan.wordPop) {
       const hold = plan.centerMilestoneBurst
-        ? Math.max(280, TIMING.milestoneBurstMs - 350)
-        : Math.max(400, plan.durationMs - 450);
+        ? Math.max(600, TIMING.milestoneBurstMs - 500)
+        : Math.max(700, plan.durationMs - 700);
       wordOpacity.value = withSequence(
-        withTiming(1, { duration: 80 }),
+        withTiming(1, { duration: 140 }),
         withTiming(1, { duration: hold }),
-        withTiming(0, { duration: 160 })
+        withTiming(0, { duration: 220 })
       );
       wordScale.value = withSequence(
-        withSpring(reduceMotion ? 1.04 : 1.15, { damping: 8, stiffness: 160 }),
-        withSpring(1, { damping: 10, stiffness: 140 })
+        withSpring(reduceMotion ? 1.04 : 1.12, { damping: 9, stiffness: 120 }),
+        withSpring(1, { damping: 11, stiffness: 110 })
       );
     }
 
@@ -121,36 +123,14 @@ export function StandardRewardOverlay({
     return () => clearTimeout(t);
   }, [plan, reduceMotion]);
 
-  // After present opens → celebrate then dismiss (longer when stamp row completes)
+  // Soft vignette when present reveal starts (no explosion FX).
   useEffect(() => {
     if (!isPresent || presentPhase !== 'celebrate') return;
-
-    const celebrateMs = stampRowComplete
-      ? TIMING.albumCompleteCelebrateMs
-      : TIMING.presentCelebrateMs;
-
-    if (plan.wordPop || stampRowComplete) {
-      wordOpacity.value = withSequence(
-        withTiming(1, { duration: 80 }),
-        withTiming(1, { duration: celebrateMs - 400 }),
-        withTiming(0, { duration: 160 })
-      );
-      wordScale.value = withSequence(
-        withSpring(reduceMotion ? 1.04 : stampRowComplete ? 1.22 : 1.18, {
-          damping: 8,
-          stiffness: 160,
-        }),
-        withSpring(1, { damping: 10, stiffness: 140 })
-      );
-    }
     vignette.value = withSequence(
-      withTiming(stampRowComplete ? 0.34 : 0.28, { duration: 100 }),
-      withTiming(0, { duration: stampRowComplete ? 700 : 500 })
+      withTiming(stampRowComplete ? 0.16 : 0.1, { duration: 160 }),
+      withTiming(0, { duration: stampRowComplete ? 900 : 700 })
     );
-
-    const t = setTimeout(dismiss, celebrateMs);
-    return () => clearTimeout(t);
-  }, [presentPhase, isPresent, reduceMotion, stampRowComplete]);
+  }, [presentPhase, isPresent, stampRowComplete]);
 
   const handlePresentOpened = (opts: { taps: number; skipped: boolean }) => {
     onPresentOpened?.(opts);
@@ -159,6 +139,7 @@ export function StandardRewardOverlay({
       onSkip?.();
       return;
     }
+    setCanSkip(true);
     setPresentPhase('celebrate');
   };
 
@@ -189,15 +170,9 @@ export function StandardRewardOverlay({
     );
   }
 
-  const burstSize = short * (reduceMotion ? 0.4 : plan.centerMilestoneBurst ? 0.7 : 0.85);
-  const showHeavyFx = !reduceMotion && showCelebrate;
-  const confettiMs = plan.centerMilestoneBurst
-    ? TIMING.milestoneBurstMs
-    : isPresent
-      ? stampRowComplete
-        ? TIMING.albumCompleteCelebrateMs
-        : TIMING.presentCelebrateMs
-      : plan.durationMs;
+  const burstSize = short * (reduceMotion ? 0.35 : plan.centerMilestoneBurst ? 0.55 : 0.7);
+  // Present path: calm single-Pal only — no cannons / boom / horn pile.
+  const showMatchFx = !isPresent && showCelebrate && !reduceMotion;
 
   return (
     <View style={styles.overlay} pointerEvents="box-none">
@@ -214,14 +189,11 @@ export function StandardRewardOverlay({
           ]}
         />
 
-        {showHeavyFx && (plan.showConfettiCannons || stampRowComplete) && (
-          <ConfettiCannons
-            count={stampRowComplete ? Math.max(plan.particleCount, 28) : plan.particleCount}
-            durationMs={confettiMs}
-          />
+        {showMatchFx && plan.showConfettiCannons && (
+          <ConfettiCannons count={plan.particleCount} durationMs={plan.durationMs} />
         )}
 
-        {showCelebrate && plan.showStarburst && (
+        {showMatchFx && plan.showStarburst && (
           <LottieView
             source={FX_LOTTIE.starburst}
             autoPlay
@@ -236,106 +208,66 @@ export function StandardRewardOverlay({
           />
         )}
 
-        {showHeavyFx && plan.showFireworks && (
-          <>
-            <LottieView
-              source={CHARACTER_LOTTIE.collision}
-              autoPlay
-              loop={false}
-              style={{
-                position: 'absolute',
-                width: width * 0.5,
-                height: width * 0.5,
-                left: width * 0.05,
-                top: height * 0.08,
-              }}
-            />
-            <LottieView
-              source={CHARACTER_LOTTIE.party_popper}
-              autoPlay
-              loop={false}
-              style={{
-                position: 'absolute',
-                width: width * 0.45,
-                height: width * 0.45,
-                right: width * 0.05,
-                top: height * 0.1,
-              }}
-            />
-          </>
-        )}
-
-        {showHeavyFx && isPresent && (
-          <LottieView
-            source={FX_LOTTIE.finale_confetti}
-            autoPlay
-            loop={false}
-            style={{ position: 'absolute', width, height }}
-          />
-        )}
-
-        {showCelebrate && (
+        {/* Non-present celebrations keep duo / word pop (slowed via TIMING). */}
+        {showCelebrate && !isPresent && (
           <View
             style={[
               styles.centerColumn,
               { paddingLeft: Math.round(width * 0.22), paddingRight: 8 },
             ]}
           >
-            {plan.showSquad || isPresent ? (
-              <View style={styles.squadRow}>
-                {SQUAD.map((id) => (
-                  <PalSquadActor
-                    key={id}
-                    character={id}
-                    size={stampRowComplete ? Math.round(squadSize * 1.08) : squadSize}
-                    celebration={stampRowComplete || id === 'zoom'}
-                  />
-                ))}
-              </View>
-            ) : (
-              <View style={styles.duoRow}>
-                {plan.lead && (
-                  <PalSquadActor
-                    character={plan.lead}
-                    size={leadSize}
-                    fixedPose={isGoodTry ? 'good_try' : undefined}
-                    celebration={!!plan.centerMilestoneBurst}
-                  />
-                )}
-                {plan.variant && !isGoodTry && (
-                  <PalSquadActor character={plan.variant} size={buddySize} />
-                )}
-              </View>
-            )}
+            <View style={styles.duoRow}>
+              {plan.lead && (
+                <PalSquadActor
+                  character={plan.lead}
+                  size={leadSize}
+                  fixedPose={isGoodTry ? 'good_try' : undefined}
+                  celebration={!!plan.centerMilestoneBurst}
+                />
+              )}
+              {plan.variant && !isGoodTry && (
+                <PalSquadActor character={plan.variant} size={buddySize} />
+              )}
+            </View>
 
-            {stampAward && isPresent && (
-              <StampSlam character={stampAward} size={Math.round(short * 0.28)} />
-            )}
-
-            {(plan.wordPop || stampRowComplete) && (
+            {plan.wordPop && (
               <Animated.View style={[styles.wordWrap, wordStyle]}>
                 <Text
                   style={[
                     styles.word,
                     {
                       fontSize: Math.min(
-                        stampRowComplete
-                          ? 48
-                          : plan.centerMilestoneBurst
-                            ? 44
-                            : 52,
-                        Math.round(width * 0.09)
+                        plan.centerMilestoneBurst ? 40 : 48,
+                        Math.round(width * 0.085)
                       ),
                     },
-                    isGoodTry && !stampRowComplete && styles.wordSoft,
+                    isGoodTry && styles.wordSoft,
                   ]}
                 >
-                  {stampRowComplete ? 'Squad complete!' : plan.wordPop}
+                  {plan.wordPop}
                 </Text>
               </Animated.View>
             )}
           </View>
         )}
+
+        {/* Present: calm single-Pal reveal → fly into silhouette. */}
+        {isPresent && presentPhase === 'celebrate' && stampAward && (
+          <PalStampReveal
+            character={stampAward}
+            rowComplete={stampRowComplete}
+            onLanded={() => onStampLanded?.(stampAward)}
+            onDone={dismiss}
+          />
+        )}
+
+        {/* Soft confetti only for full-row payoff — still readable. */}
+        {isPresent &&
+          presentPhase === 'celebrate' &&
+          stampRowComplete &&
+          !reduceMotion && (
+            <ConfettiCannons count={16} durationMs={TIMING.albumCompleteCelebrateMs} />
+          )}
       </View>
 
       {isPresent && presentPhase === 'box' && (
@@ -345,6 +277,18 @@ export function StandardRewardOverlay({
           canSkip={canSkip}
           onSkip={handleSkip}
         />
+      )}
+
+      {/* Tap-to-skip during present reveal */}
+      {isPresent && presentPhase === 'celebrate' && canSkip && (
+        <Pressable
+          style={styles.skipButton}
+          onPress={handleSkip}
+          accessibilityRole="button"
+          accessibilityLabel="Skip party celebration"
+        >
+          <Text style={styles.skipHint}>Tap to continue</Text>
+        </Pressable>
       )}
 
       {isExchange && !isPresent && onSkip && canSkip && (
@@ -380,13 +324,6 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
     justifyContent: 'center',
     gap: 8,
-  },
-  squadRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    justifyContent: 'center',
-    gap: 4,
-    flexWrap: 'nowrap',
   },
   wordWrap: {
     zIndex: 6,

@@ -11,6 +11,7 @@ interface FeedbackOverlayProps {
   /** True when this Present fills the last empty Pal silhouette. */
   stampRowComplete?: boolean;
   onPresentOpened?: (opts: { taps: number; skipped: boolean }) => void;
+  onStampLanded?: (character: CharacterId) => void;
 }
 
 /** Correct / differential / incorrect consequence overlay (FINAL v1). */
@@ -21,6 +22,7 @@ export function FeedbackOverlay({
   stampAward,
   stampRowComplete,
   onPresentOpened,
+  onStampLanded,
 }: FeedbackOverlayProps) {
   return (
     <StandardRewardOverlay
@@ -30,6 +32,7 @@ export function FeedbackOverlay({
       stampAward={stampAward}
       stampRowComplete={stampRowComplete}
       onPresentOpened={onPresentOpened}
+      onStampLanded={onStampLanded}
     />
   );
 }

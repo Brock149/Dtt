@@ -89,7 +89,7 @@ export function PalSquadActor({
     if (reduceMotion || cycle.length <= 1) return;
     const t = setInterval(() => {
       setPoseIndex((i) => (i + 1) % cycle.length);
-    }, 250);
+    }, 420);
     return () => clearInterval(t);
   }, [character, reduceMotion, cycle.length]);
 

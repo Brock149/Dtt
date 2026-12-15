@@ -29,25 +29,27 @@ export const TOKEN_CAPACITY = PARTY_METER_CAPACITY;
 export const VOCAL_LINES = WORD_POOL;
 
 export const TIMING = {
-  independentMin: 1000,
-  independentTypical: 1400,
-  independentCap: 1600,
+  /** ~1.7× prior holds so kids can read the juice. */
+  independentMin: 1700,
+  independentTypical: 2400,
+  independentCap: 2800,
   /** Center-only streak milestone burst (FT-7). */
-  milestoneBurstMs: 1000,
-  promptedMin: 700,
-  promptedTypical: 900,
-  promptedCap: 1100,
-  incorrectMin: 400,
-  incorrectTypical: 500,
-  incorrectCap: 600,
+  milestoneBurstMs: 1800,
+  promptedMin: 1200,
+  promptedTypical: 1600,
+  promptedCap: 1900,
+  incorrectMin: 700,
+  incorrectTypical: 900,
+  incorrectCap: 1100,
   /** Safety cap while Party Present waits for taps + celebrate. */
-  exchangeMin: 2800,
-  exchangeCap: 12000,
-  presentCelebrateMs: 1600,
-  /** Full Pal stamp row (Pokedex set complete) — bigger squad + confetti. */
-  albumCompleteCelebrateMs: 2600,
-  streak10ExtraCap: 1600,
-  plus5ExtraCap: 1500,
+  exchangeMin: 4800,
+  exchangeCap: 18000,
+  /** Single-Pal reveal hold + fly into stamp slot. */
+  presentCelebrateMs: 3200,
+  /** Full Pal stamp row — calm “Squad complete!” after the fly-in. */
+  albumCompleteCelebrateMs: 5200,
+  streak10ExtraCap: 2800,
+  plus5ExtraCap: 2600,
 } as const;
 
 export function classifyOutcome(opts: {

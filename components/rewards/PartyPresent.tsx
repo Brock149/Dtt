@@ -11,7 +11,8 @@ import Animated, {
 import * as Haptics from 'expo-haptics';
 import { useReduceMotion } from '../../utils/reduceMotion';
 
-export const PRESENT_SKIP_AFTER_MS = 800;
+/** Skip available a bit later so kids can try the 2 taps. */
+export const PRESENT_SKIP_AFTER_MS = 1200;
 
 interface PartyPresentProps {
   /** Called after 2 taps open the present (or skip). */
@@ -24,6 +25,7 @@ interface PartyPresentProps {
 
 /**
  * Always-a-prize Party Present — 2 taps (shake → open). No rarity / near-miss.
+ * Tap 2 hands off immediately (no shrink-to-nothing hitch before reveal).
  */
 export function PartyPresent({
   onOpened,
@@ -37,14 +39,15 @@ export function PartyPresent({
   const scale = useSharedValue(0.4);
   const rot = useSharedValue(0);
   const glow = useSharedValue(0.4);
+  const fade = useSharedValue(1);
 
   useEffect(() => {
     scale.value = withSpring(1, { damping: 8, stiffness: 140 });
     if (!reduceMotion) {
       glow.value = withRepeat(
         withSequence(
-          withTiming(1, { duration: 420 }),
-          withTiming(0.45, { duration: 420 })
+          withTiming(1, { duration: 700 }),
+          withTiming(0.45, { duration: 700 })
         ),
         -1,
         false
@@ -72,34 +75,33 @@ export function PartyPresent({
     if (next === 1) {
       if (!reduceMotion) {
         rot.value = withSequence(
-          withTiming(-10, { duration: 60 }),
-          withTiming(10, { duration: 60 }),
-          withTiming(-8, { duration: 50 }),
-          withTiming(8, { duration: 50 }),
-          withTiming(0, { duration: 50 })
+          withTiming(-10, { duration: 100 }),
+          withTiming(10, { duration: 100 }),
+          withTiming(-8, { duration: 90 }),
+          withTiming(8, { duration: 90 }),
+          withTiming(0, { duration: 90 })
         );
         scale.value = withSequence(
-          withSpring(1.08, { damping: 6, stiffness: 180 }),
-          withSpring(1, { damping: 10, stiffness: 160 })
+          withSpring(1.08, { damping: 6, stiffness: 160 }),
+          withSpring(1, { damping: 10, stiffness: 140 })
         );
       }
       return;
     }
-    // Tap 2 — open
-    scale.value = withSequence(
-      withTiming(1.2, { duration: 90 }),
-      withTiming(0.2, { duration: 160 })
-    );
-    setTimeout(() => finish(false, next), reduceMotion ? 80 : 180);
+    // Tap 2 — seamless handoff: brief pop, fade with reveal (no shrink-to-void pause).
+    scale.value = withSpring(1.12, { damping: 9, stiffness: 160 });
+    fade.value = withTiming(0, { duration: reduceMotion ? 80 : 160 });
+    finish(false, next);
   };
 
   const boxStyle = useAnimatedStyle(() => ({
+    opacity: fade.value,
     transform: [{ scale: scale.value }, { rotate: `${rot.value}deg` }],
     shadowOpacity: 0.25 + glow.value * 0.35,
   }));
 
   const glowStyle = useAnimatedStyle(() => ({
-    opacity: glow.value * 0.55,
+    opacity: glow.value * 0.55 * fade.value,
   }));
 
   return (

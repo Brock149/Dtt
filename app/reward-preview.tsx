@@ -110,9 +110,10 @@ export default function RewardPreviewScreen() {
         onDismiss={() => {}}
         stampAward={wantPresent ? stampAward : null}
         stampRowComplete={rowComplete}
-        onPresentOpened={() => {
-          setStamps((s) => mergeStamp(s, stampAward));
-          setSlamId(stampAward);
+        onPresentOpened={() => {}}
+        onStampLanded={(id) => {
+          setStamps((s) => mergeStamp(s, id));
+          setSlamId(id);
         }}
       />
     </View>

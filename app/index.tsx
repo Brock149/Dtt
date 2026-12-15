@@ -32,8 +32,10 @@ export default function HomeScreen() {
   const { height: screenH, width: screenW } = useWindowDimensions();
   const { user, signOut } = useAuthStore();
   const { profiles, activeProfile, loadProfiles, setActiveProfile } = useProfileStore();
-  const compact = screenH < 500;
+  // Landscape phone short side is often ~360–420 after safe area — must fit, no scroll.
   const stack = screenW < 700;
+  const tight = screenH < 460;
+  const compact = screenH < 520 || stack;
 
   const logoAnim = useRef(new Animated.Value(0)).current;
   const btnAnim  = useRef(new Animated.Value(0)).current;
@@ -140,30 +142,42 @@ export default function HomeScreen() {
   const hasMultiple    = presets.length > 1;
   const presetEmoji    = activePreset?.created_by_role === 'clinic' ? '🏥' : '🏠';
 
+  const logoSize = tight ? 36 : compact ? 48 : 72;
+  const titleSize = tight ? FONT_SIZE.lg : compact ? FONT_SIZE.xl : FONT_SIZE.xxl;
+  const gapMain = tight ? SPACING.xs : compact ? SPACING.sm : SPACING.md;
+
   return (
-    <ScrollView
-      style={styles.page}
-      contentContainerStyle={[
-        styles.scrollContent,
-        { minHeight: screenH, flexDirection: stack ? 'column' : 'row' },
+    <View
+      style={[
+        styles.page,
+        {
+          flexDirection: stack ? 'column' : 'row',
+          paddingHorizontal: compact ? SPACING.md : SPACING.lg,
+          paddingVertical: tight ? SPACING.xs : SPACING.sm,
+          gap: gapMain,
+        },
       ]}
-      showsVerticalScrollIndicator={false}
-      showsHorizontalScrollIndicator={false}
     >
       {/* ── LEFT: branding ──────────────────────────────────── */}
       <Animated.View
         style={[
           styles.left,
+          stack && styles.leftStack,
           {
             opacity: logoAnim,
             transform: [{ scale: logoAnim.interpolate({ inputRange: [0, 1], outputRange: [0.7, 1] }) }],
           },
         ]}
       >
-        <Text style={[styles.logoEmoji, compact && { fontSize: 48 }]}>🃏</Text>
-        <Text style={[styles.title, compact && { fontSize: FONT_SIZE.xl }]}>DTT Match</Text>
-        <Text style={styles.subtitle}>Discrete Trial Training</Text>
-        <Pressable style={styles.signOutBtn} onPress={signOut}>
+        <Text style={[styles.logoEmoji, { fontSize: logoSize, marginBottom: tight ? 0 : SPACING.xs }]}>
+          🃏
+        </Text>
+        <Text style={[styles.title, { fontSize: titleSize }]}>DTT Match</Text>
+        {!tight && <Text style={styles.subtitle}>Discrete Trial Training</Text>}
+        <Pressable
+          style={[styles.signOutBtn, tight && { marginTop: SPACING.xs }]}
+          onPress={signOut}
+        >
           <Text style={styles.signOutText}>Sign Out</Text>
         </Pressable>
       </Animated.View>
@@ -173,7 +187,7 @@ export default function HomeScreen() {
         style={[
           styles.right,
           stack && styles.rightStack,
-          compact && { gap: SPACING.sm },
+          { gap: tight ? SPACING.xs : compact ? SPACING.sm : SPACING.md },
           {
             opacity: btnAnim,
             transform: [{
@@ -184,7 +198,7 @@ export default function HomeScreen() {
       >
         {patientProfiles.length === 0 ? (
           <View style={styles.emptyState}>
-            <Text style={styles.emptyEmoji}>👶</Text>
+            <Text style={[styles.emptyEmoji, tight && { fontSize: 36 }]}>👶</Text>
             <Text style={[styles.emptyTitle, compact && { fontSize: FONT_SIZE.md }]}>No Players Yet</Text>
             <Text style={styles.emptyDesc}>
               Open the <Text style={{ fontWeight: '900', color: COLORS.blue }}>DTT Admin</Text> app
@@ -197,11 +211,11 @@ export default function HomeScreen() {
               Who's playing today?
             </Text>
 
-            {/* Player chips */}
+            {/* Player chips — horizontal only; never grow the page height */}
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
-              style={styles.profileScroll}
+              style={[styles.profileScroll, tight && { height: 44 }]}
               contentContainerStyle={styles.profileRow}
             >
               {patientProfiles.map((p) => {
@@ -209,7 +223,11 @@ export default function HomeScreen() {
                 return (
                   <Pressable
                     key={p.id}
-                    style={[styles.profileChip, active && styles.profileChipActive]}
+                    style={[
+                      styles.profileChip,
+                      tight && { height: 36, paddingHorizontal: SPACING.sm },
+                      active && styles.profileChipActive,
+                    ]}
                     onPress={() => setActiveProfile(p)}
                   >
                     <Text style={styles.profileEmoji}>👤</Text>
@@ -226,7 +244,10 @@ export default function HomeScreen() {
             <Pressable
               style={({ pressed }) => [
                 styles.playBtn,
-                compact && { paddingVertical: SPACING.sm, paddingHorizontal: SPACING.xl },
+                (compact || tight) && {
+                  paddingVertical: tight ? SPACING.xs + 2 : SPACING.sm,
+                  paddingHorizontal: SPACING.md,
+                },
                 (!activePatient || launching || !hasAnyPreset) && styles.playBtnDisabled,
                 pressed && styles.pressed,
               ]}
@@ -237,7 +258,7 @@ export default function HomeScreen() {
                 <ActivityIndicator color={COLORS.textInverse} />
               ) : (
                 <>
-                  <Text style={[styles.playEmoji, compact && { fontSize: 22 }]}>🚀</Text>
+                  <Text style={[styles.playEmoji, compact && { fontSize: 20 }]}>🚀</Text>
                   <Text style={[styles.playText, compact && { fontSize: FONT_SIZE.md }]}>
                     {activePatient ? `Play as ${activePatient.name}` : 'Select a Player'}
                   </Text>
@@ -303,7 +324,7 @@ export default function HomeScreen() {
           </View>
         </Pressable>
       </Modal>
-    </ScrollView>
+    </View>
   );
 }
 
@@ -311,15 +332,10 @@ const styles = StyleSheet.create({
   page: {
     flex: 1,
     width: '100%',
-  },
-  scrollContent: {
-    flexGrow: 1,
-    width: '100%',
     backgroundColor: COLORS.background,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: SPACING.lg,
-    paddingVertical: SPACING.sm,
+    overflow: 'hidden',
   },
   left: {
     flex: 1,
@@ -329,9 +345,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: SPACING.xs,
   },
+  leftStack: {
+    flexGrow: 0,
+    flexShrink: 1,
+  },
   logoEmoji: {
-    fontSize: 80,
-    marginBottom: SPACING.xs,
+    fontSize: 72,
   },
   title: {
     fontSize: FONT_SIZE.xxl,
@@ -343,10 +362,10 @@ const styles = StyleSheet.create({
     fontSize: FONT_SIZE.sm,
     color: COLORS.orange,
     fontWeight: '700',
-    marginTop: SPACING.xs,
+    marginTop: 2,
   },
   signOutBtn: {
-    marginTop: SPACING.lg,
+    marginTop: SPACING.md,
     paddingVertical: SPACING.xs,
     paddingHorizontal: SPACING.md,
     borderRadius: BORDER_RADIUS.round,
@@ -369,6 +388,7 @@ const styles = StyleSheet.create({
   rightStack: {
     width: '100%',
     flexGrow: 0,
+    flexShrink: 1,
   },
   // ── Preset pill — floats in the top-right corner ──────────
   presetPill: {
@@ -411,6 +431,7 @@ const styles = StyleSheet.create({
   profileScroll: {
     height: 52,
     flexGrow: 0,
+    flexShrink: 0,
     alignSelf: 'stretch',
     width: '100%',
     maxWidth: '100%',

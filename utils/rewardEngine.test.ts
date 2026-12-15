@@ -89,7 +89,7 @@ describe('planReward Party Arcade', () => {
     });
     expect(plan.showConfettiCannons).toBe(true);
     expect(plan.characterScale).toBeGreaterThanOrEqual(0.35);
-    expect(plan.durationMs).toBeGreaterThanOrEqual(1000);
+    expect(plan.durationMs).toBeGreaterThanOrEqual(1700);
     expect(plan.wordPop).toBeTruthy();
     expect(plan.particleCount).toBeGreaterThanOrEqual(40);
     expect(plan.lead).toBe('zoom');
@@ -137,7 +137,7 @@ describe('planReward Party Arcade', () => {
     });
     expect(s3.centerMilestoneBurst).toBe(true);
     expect(s3.showPresent).toBe(false);
-    expect(s3.durationMs).toBe(1000);
+    expect(s3.durationMs).toBe(1800);
     // Levels still computed for A/B even when rewardConfig.edgeFire is off.
     expect(s3.edgeFireLevel).toBeGreaterThanOrEqual(1);
 
