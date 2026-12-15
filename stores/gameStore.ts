@@ -116,7 +116,7 @@ interface GameState {
   applyLockedConfig: (config: LockedAdminConfig, customCards?: CardDefinition[]) => void;
   startGame: () => void;
   selectDrawCard: () => void;
-  attemptMatch: (targetCardId: string) => 'correct' | 'incorrect';
+  attemptMatch: (targetCardId: string) => 'correct' | 'incorrect' | null;
   advanceToNextCard: () => void;
   clearResult: () => void;
   resetGame: () => void;
@@ -511,6 +511,11 @@ export const useGameStore = create<GameState>((set, get) => ({
       correctRespSum, correctRespCount, incorrectRespSum, incorrectRespCount,
     } = get();
     const currentCard = drawPile[currentDrawIndex];
+    if (!currentCard) return null;
+    // Stale trial after skipped celebration: draw target already completed — ignore.
+    if (matchedIds.includes(currentCard.definition.id)) return null;
+    if (matchedIds.includes(targetCardId)) return null;
+    if (fadedCardIds.includes(targetCardId)) return null;
     const isCorrect = currentCard.definition.id === targetCardId;
     const responseTime = cardShownAt ? Date.now() - cardShownAt : null;
     // All events are recorded against the STIMULUS card (the draw-pile card being matched),
@@ -617,13 +622,14 @@ export const useGameStore = create<GameState>((set, get) => ({
     const { gameMode } = get();
 
     if (gameMode === 'infinite') {
-      const { matchedIds, exampleCards, drawPile, currentDrawIndex } = get();
-      const lastMatchedId = matchedIds[matchedIds.length - 1];
-      if (lastMatchedId) {
-        get().replaceMatchedCard(lastMatchedId);
+      const { matchedIds, drawPile, currentDrawIndex } = get();
+      // Refresh every completed slot — never leave a green-checked card as a live target.
+      const toReplace = [...matchedIds];
+      for (const id of toReplace) {
+        get().replaceMatchedCard(id);
       }
 
-      // Pick the next draw card fresh from the CURRENT grid state
+      // Pick the next draw card fresh from the CURRENT grid state (unmatched only).
       const updated = get();
       const activeExamples = updated.exampleCards.filter(
         (c) => !updated.matchedIds.includes(c.definition.id)
@@ -673,7 +679,13 @@ export const useGameStore = create<GameState>((set, get) => ({
   replaceMatchedCard: (matchedCardId: string) => {
     const { exampleCards, cardPool, poolIndex, messy, matchedIds } = get();
 
-    if (cardPool.length === 0) return;
+    // Always clear the completed id so it can't stay green-checked as a live target.
+    const clearedMatched = matchedIds.filter((id) => id !== matchedCardId);
+
+    if (cardPool.length === 0) {
+      set({ matchedIds: clearedMatched });
+      return;
+    }
 
     const currentGridIds = new Set(
       exampleCards
@@ -681,17 +693,27 @@ export const useGameStore = create<GameState>((set, get) => ({
         .map((c) => c.definition.id)
     );
 
-    // Find a pool card that isn't already on the grid
+    // Prefer a pool card that isn't already on the grid and isn't the one we just matched.
     let nextCard: CardDefinition | null = null;
     for (let i = 0; i < cardPool.length; i++) {
       const candidate = cardPool[(poolIndex + i) % cardPool.length];
+      if (candidate.id === matchedCardId) continue;
       if (!currentGridIds.has(candidate.id)) {
         nextCard = candidate;
         break;
       }
     }
 
-    // If every pool card is already on the grid, just use the next one (unavoidable with small themes)
+    // Small themes: any different card, else unavoidable repeat.
+    if (!nextCard) {
+      for (let i = 0; i < cardPool.length; i++) {
+        const candidate = cardPool[(poolIndex + i) % cardPool.length];
+        if (candidate.id !== matchedCardId) {
+          nextCard = candidate;
+          break;
+        }
+      }
+    }
     if (!nextCard) {
       nextCard = cardPool[poolIndex % cardPool.length];
     }
@@ -705,7 +727,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     set({
       exampleCards: newExamples,
       poolIndex: poolIndex + 1,
-      matchedIds: matchedIds.filter((id) => id !== matchedCardId),
+      matchedIds: clearedMatched,
     });
   },
 

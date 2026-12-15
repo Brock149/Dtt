@@ -226,7 +226,8 @@ export default function GameScreen() {
 
   const flushPendingAdvance = useCallback(() => {
     clearResult();
-    const endPending = useGameStore.getState().pendingSessionEnd;
+    const state = useGameStore.getState();
+    const endPending = state.pendingSessionEnd;
     // Last trial of the session: finish celebration first, then go to results.
     // Never advance / navigate while juice (or Present) is still up.
     if (endPending) {
@@ -234,7 +235,12 @@ export default function GameScreen() {
       completePendingSession();
       return;
     }
-    if (!pendingAdvanceRef.current) return;
+    // Recover from skipped celebration races: if a card is still marked matched in
+    // infinite/refresh mode, we must advance even if pendingAdvanceRef was cleared.
+    const needsAdvance =
+      pendingAdvanceRef.current ||
+      (state.gameMode === 'infinite' && state.matchedIds.length > 0);
+    if (!needsAdvance) return;
     pendingAdvanceRef.current = false;
     advanceToNextCard();
     // Standard mode may set pendingSessionEnd inside advanceToNextCard.
@@ -357,11 +363,13 @@ export default function GameScreen() {
   }, [clearRewardOverlay]);
 
   const onSelectTarget = useCallback((targetId: string): 'correct' | 'incorrect' | null => {
-    if (activePlan && activePlan.outcome !== 'independent_correct') return null;
-    // Allow taps during exchange once skippable; don't start a new trial through the overlay.
-    if (activePlan?.tokenExchange) return null;
+    // Never start a new trial while celebration/Present is up. Allowing taps during
+    // independent_correct juice cleared pendingAdvanceRef on a mid-overlay miss and
+    // left the matched draw card green-checked (Cupcake-on-Cupcake → wrong hit).
+    if (activePlan) return null;
     const wrongsBefore = useGameStore.getState().wrongsOnCurrentCard;
     const result = attemptMatch(targetId);
+    if (result === null) return null;
     runConsequence(result, wrongsBefore, targetId);
     return result;
   }, [activePlan, attemptMatch, runConsequence]);

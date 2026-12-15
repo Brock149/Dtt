@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Image, StyleSheet, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -27,9 +27,12 @@ interface PalSquadActorProps {
   reduceMotionOverride?: boolean;
 }
 
+const CROSSFADE_MS = 160;
+
 /**
- * Still PNG character — Reanimated spring + pose swap (~250ms) + wiggle.
- * Bottom-aligned so feet stay put across pose swaps (36px anchor).
+ * Still PNG character — Reanimated spring + pose crossfade + wiggle.
+ * Overlap outgoing/incoming poses so swaps never blank-flash.
+ * Bottom-aligned so feet stay put across pose swaps.
  */
 export function PalSquadActor({
   character,
@@ -51,10 +54,19 @@ export function PalSquadActor({
   const pose = cycle[poseIndex % cycle.length];
   const source = images[pose] ?? images.cheer!;
 
+  const [outgoing, setOutgoing] = useState<{
+    source: NonNullable<typeof source>;
+    key: number;
+  } | null>(null);
+  const prevSourceRef = useRef(source);
+  const fadeKeyRef = useRef(0);
+
   const scaleX = useSharedValue(0.35);
   const scaleY = useSharedValue(0.35);
   const rot = useSharedValue(0);
   const opacity = useSharedValue(0);
+  const incomingOpacity = useSharedValue(1);
+  const outgoingOpacity = useSharedValue(0);
 
   useEffect(() => {
     opacity.value = withTiming(1, { duration: 90 });
@@ -63,7 +75,6 @@ export function PalSquadActor({
       scaleY.value = withTiming(1, { duration: 160 });
       return;
     }
-    // Spring pop + squash-and-stretch
     scaleX.value = withSequence(
       withSpring(1.18, { damping: 6, stiffness: 170 }),
       withTiming(0.92, { duration: 70 }),
@@ -93,6 +104,29 @@ export function PalSquadActor({
     return () => clearInterval(t);
   }, [character, reduceMotion, cycle.length]);
 
+  // Crossfade when the pose image changes — keep previous frame until new is opaque.
+  useEffect(() => {
+    const prev = prevSourceRef.current;
+    prevSourceRef.current = source;
+    if (prev === source || reduceMotion) {
+      incomingOpacity.value = 1;
+      outgoingOpacity.value = 0;
+      setOutgoing(null);
+      return;
+    }
+    fadeKeyRef.current += 1;
+    const key = fadeKeyRef.current;
+    setOutgoing({ source: prev, key });
+    incomingOpacity.value = 0;
+    outgoingOpacity.value = 1;
+    incomingOpacity.value = withTiming(1, { duration: CROSSFADE_MS });
+    outgoingOpacity.value = withTiming(0, { duration: CROSSFADE_MS });
+    const clear = setTimeout(() => {
+      setOutgoing((cur) => (cur?.key === key ? null : cur));
+    }, CROSSFADE_MS + 40);
+    return () => clearTimeout(clear);
+  }, [source, reduceMotion]);
+
   const animStyle = useAnimatedStyle(() => ({
     opacity: opacity.value,
     transform: [
@@ -102,12 +136,27 @@ export function PalSquadActor({
     ],
   }));
 
+  const incomingStyle = useAnimatedStyle(() => ({
+    opacity: incomingOpacity.value,
+  }));
+
+  const outgoingStyle = useAnimatedStyle(() => ({
+    opacity: outgoingOpacity.value,
+  }));
+
   return (
     <Animated.View style={[styles.wrap, { width: size, height: size }, animStyle]}>
       <View style={[styles.shadow, { width: size * 0.55, bottom: size * 0.04 }]} />
-      <Image
+      {outgoing && (
+        <Animated.Image
+          source={outgoing.source}
+          style={[styles.poseLayer, { width: size, height: size }, outgoingStyle]}
+          resizeMode="contain"
+        />
+      )}
+      <Animated.Image
         source={source}
-        style={{ width: size, height: size }}
+        style={[styles.poseLayer, { width: size, height: size }, incomingStyle]}
         resizeMode="contain"
       />
     </Animated.View>
@@ -118,6 +167,11 @@ const styles = StyleSheet.create({
   wrap: {
     alignItems: 'center',
     justifyContent: 'flex-end',
+  },
+  poseLayer: {
+    position: 'absolute',
+    left: 0,
+    bottom: 0,
   },
   shadow: {
     position: 'absolute',
