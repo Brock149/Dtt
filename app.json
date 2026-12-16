@@ -16,7 +16,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.brock149.dttmatch",
-      "buildNumber": "35",
+      "buildNumber": "36",
       "requireFullScreen": true,
       "infoPlist": {
         "UISupportedInterfaceOrientations": [
@@ -37,7 +37,7 @@
       },
       "edgeToEdgeEnabled": true,
       "package": "com.brock149.dttmatch",
-      "versionCode": 35
+      "versionCode": 36
     },
     "web": {
       "favicon": "./assets/favicon.png",

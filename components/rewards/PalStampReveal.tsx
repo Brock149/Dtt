@@ -36,7 +36,7 @@ interface PalStampRevealProps {
 }
 
 /**
- * Party Present reveal: LARGE cheer-jump loop, freeze, then shrink-fly
+ * Party Present reveal: LARGE cheer-jump / jump-joy loop, freeze, then shrink-fly
  * into THAT Pal's stamp silhouette.
  */
 export function PalStampReveal({

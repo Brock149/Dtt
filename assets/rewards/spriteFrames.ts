@@ -11,27 +11,28 @@ export const PAL_SPRITE_FRAMES: Record<
   Record<SpriteActionId, FrameMod[]>
 > = {
   zoom: {
+    // ZOOM celebration = jump-joy fist-pump hop bank (white eyes + oval shadow).
     'cheer-jump': [
-      require('./pal-squad-sprites/zoom/cheer-jump/01.webp'),
-      require('./pal-squad-sprites/zoom/cheer-jump/02.webp'),
-      require('./pal-squad-sprites/zoom/cheer-jump/03.webp'),
-      require('./pal-squad-sprites/zoom/cheer-jump/04.webp'),
-      require('./pal-squad-sprites/zoom/cheer-jump/05.webp'),
-      require('./pal-squad-sprites/zoom/cheer-jump/06.webp'),
-      require('./pal-squad-sprites/zoom/cheer-jump/07.webp'),
-      require('./pal-squad-sprites/zoom/cheer-jump/08.webp'),
-      require('./pal-squad-sprites/zoom/cheer-jump/09.webp'),
-      require('./pal-squad-sprites/zoom/cheer-jump/10.webp'),
-      require('./pal-squad-sprites/zoom/cheer-jump/11.webp'),
-      require('./pal-squad-sprites/zoom/cheer-jump/12.webp'),
-      require('./pal-squad-sprites/zoom/cheer-jump/13.webp'),
-      require('./pal-squad-sprites/zoom/cheer-jump/14.webp'),
-      require('./pal-squad-sprites/zoom/cheer-jump/15.webp'),
-      require('./pal-squad-sprites/zoom/cheer-jump/16.webp'),
-      require('./pal-squad-sprites/zoom/cheer-jump/17.webp'),
-      require('./pal-squad-sprites/zoom/cheer-jump/18.webp'),
-      require('./pal-squad-sprites/zoom/cheer-jump/19.webp'),
-      require('./pal-squad-sprites/zoom/cheer-jump/20.webp')
+      require('./pal-squad-sprites/zoom/jump-joy/01.webp'),
+      require('./pal-squad-sprites/zoom/jump-joy/02.webp'),
+      require('./pal-squad-sprites/zoom/jump-joy/03.webp'),
+      require('./pal-squad-sprites/zoom/jump-joy/04.webp'),
+      require('./pal-squad-sprites/zoom/jump-joy/05.webp'),
+      require('./pal-squad-sprites/zoom/jump-joy/06.webp'),
+      require('./pal-squad-sprites/zoom/jump-joy/07.webp'),
+      require('./pal-squad-sprites/zoom/jump-joy/08.webp'),
+      require('./pal-squad-sprites/zoom/jump-joy/09.webp'),
+      require('./pal-squad-sprites/zoom/jump-joy/10.webp'),
+      require('./pal-squad-sprites/zoom/jump-joy/11.webp'),
+      require('./pal-squad-sprites/zoom/jump-joy/12.webp'),
+      require('./pal-squad-sprites/zoom/jump-joy/13.webp'),
+      require('./pal-squad-sprites/zoom/jump-joy/14.webp'),
+      require('./pal-squad-sprites/zoom/jump-joy/15.webp'),
+      require('./pal-squad-sprites/zoom/jump-joy/16.webp'),
+      require('./pal-squad-sprites/zoom/jump-joy/17.webp'),
+      require('./pal-squad-sprites/zoom/jump-joy/18.webp'),
+      require('./pal-squad-sprites/zoom/jump-joy/19.webp'),
+      require('./pal-squad-sprites/zoom/jump-joy/20.webp')
     ],
     'dance': [
       require('./pal-squad-sprites/zoom/dance/01.webp'),

@@ -31,7 +31,7 @@ interface PalSquadActorProps {
   action?: SpriteActionId;
   /** Still-image fallback (e.g. good_try) — skips sprite loop. */
   fixedPose?: PoseId;
-  /** Prefer cheer-jump when no action passed and celebration. */
+  /** Prefer cheer-jump (ZOOM: jump-joy fist-pump bank) when celebrating. */
   celebration?: boolean;
   /** Stop looping and hold the current frame. */
   frozen?: boolean;
