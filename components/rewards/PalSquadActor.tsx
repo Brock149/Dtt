@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Image, StyleSheet, View } from 'react-native';
+import { Image, PixelRatio, Platform, StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -14,6 +14,7 @@ import {
   PAL_SPRITE_SHEETS,
   SPRITE_FPS,
   SPRITE_FRAME_COUNT,
+  SPRITE_TILE,
   type CharacterId,
   type PoseId,
   type SpriteActionId,
@@ -125,33 +126,42 @@ export function PalSquadActor({
     ],
   }));
 
-  const holdFrame = frozen ? frame : frame;
+  // Snap display size to physical pixels — avoids soft half-pixel scaling.
+  const drawSize = PixelRatio.roundToNearestPixel(size);
+  const frameIndex = reduceMotion ? 0 : frame;
 
   if (still) {
     return (
-      <Animated.View style={[styles.wrap, { width: size, height: size }, animStyle]}>
-        <View style={[styles.shadow, { width: size * 0.55, bottom: size * 0.04 }]} />
-        <Image source={still} style={{ width: size, height: size }} resizeMode="contain" />
+      <Animated.View style={[styles.wrap, { width: drawSize, height: drawSize }, animStyle]}>
+        <View style={[styles.shadow, { width: drawSize * 0.55, bottom: drawSize * 0.04 }]} />
+        <Image
+          source={still}
+          style={{ width: drawSize, height: drawSize }}
+          resizeMode="contain"
+          {...(Platform.OS === 'android' ? { resizeMethod: 'scale' as const } : null)}
+        />
       </Animated.View>
     );
   }
 
-  // Sheet is 20×TILE wide × TILE tall; display at `size` per tile.
-  const sheetW = size * SPRITE_FRAME_COUNT;
-  const showFrame = reduceMotion ? 0 : holdFrame;
+  // Sheet is 20×SPRITE_TILE wide × SPRITE_TILE tall. Scale uniformly to drawSize.
+  const sheetW = drawSize * SPRITE_FRAME_COUNT;
 
   return (
-    <Animated.View style={[styles.wrap, { width: size, height: size }, animStyle]}>
-      <View style={[styles.shadow, { width: size * 0.55, bottom: size * 0.04 }]} />
-      <View style={[styles.clip, { width: size, height: size }]}>
+    <Animated.View style={[styles.wrap, { width: drawSize, height: drawSize }, animStyle]}>
+      <View style={[styles.shadow, { width: drawSize * 0.55, bottom: drawSize * 0.04 }]} />
+      <View style={[styles.clip, { width: drawSize, height: drawSize }]}>
         <Image
           source={sheet}
           style={{
             width: sheetW,
-            height: size,
-            transform: [{ translateX: -showFrame * size }],
+            height: drawSize,
+            transform: [{ translateX: -frameIndex * drawSize }],
           }}
+          // Uniform scale of a 512px tile — avoid nearest-neighbor "stretch" softness.
           resizeMode="stretch"
+          {...(Platform.OS === 'android' ? { resizeMethod: 'scale' as const } : null)}
+          accessibilityLabel={`${character} ${resolvedAction} sprite (${SPRITE_TILE}px)`}
         />
       </View>
     </Animated.View>

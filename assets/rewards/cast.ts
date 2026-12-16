@@ -65,7 +65,7 @@ export const PAL_SQUAD_IMAGES: Record<
   },
 };
 
-/** 20-frame horizontal sheets (256px tiles, WebP). Slice via translateX. */
+/** 20-frame horizontal sheets (512px tiles, high-quality WebP). Slice via translateX. */
 export const PAL_SPRITE_SHEETS: Record<
   CharacterId,
   Record<SpriteActionId, ReturnType<typeof require>>

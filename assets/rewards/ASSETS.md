@@ -8,7 +8,7 @@ Offline-bundled only (no runtime CDN). Theme: **Party Arcade**.
 |---|---|
 | `pal-squad/*.png` | Transparent stills (~400×400) for stamps / HUD / good_try. |
 | `pal-squad/zoom-face.png` | Cropped Zoom head for Party meter / streak HUD badge. |
-| `pal-squad-sprites/{char}/*-sheet.webp` | 20-frame horizontal loops (256px tiles, ~12 fps). Actions: cheer-jump, dance, clap, spin-wave, bounce-wiggle. |
+| `pal-squad-sprites/{char}/*-sheet.webp` | 20-frame horizontal loops (**512px** tiles, ~12 fps, q95 WebP). Actions: cheer-jump, dance, clap, spin-wave, bounce-wiggle. |
 
 **Credit:** Original AI-generated art for development. To be finalized by an illustrator before shipping polished art. Feet anchor ~36px from bottom of each full-body pose.
 

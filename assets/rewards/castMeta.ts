@@ -54,8 +54,8 @@ export const SPRITE_ACTIONS: readonly SpriteActionId[] = [
   'bounce-wiggle',
 ] as const;
 
-/** Native tile size of optimized sheets (see scripts/optimize-pal-sprites.py). */
-export const SPRITE_TILE = 256;
+/** Native tile size of in-app sheets (512 source, no soft downscale). */
+export const SPRITE_TILE = 512;
 export const SPRITE_FRAME_COUNT = 20;
 /** ~12 fps — seamless loop. */
 export const SPRITE_FPS = 12;
