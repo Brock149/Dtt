@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Pressable,
   StyleSheet,
@@ -14,7 +14,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import { FX_LOTTIE } from '../../assets/rewards/cast';
+import { FX_LOTTIE, pickSpriteAction } from '../../assets/rewards/cast';
 import { REWARD_PALETTE } from '../../assets/rewards/palette';
 import type { CharacterId } from '../../assets/rewards/castMeta';
 import { TIMING, type RewardPlan } from '../../utils/rewardEngine';
@@ -55,6 +55,13 @@ export function StandardRewardOverlay({
   const short = Math.min(width, height);
   const leadSize = Math.round(short * (plan.characterScale || 0.38));
   const buddySize = Math.round(leadSize * 0.72);
+
+  // Rotate sprite actions per celebration; lead + buddy use different loops.
+  const { leadAction, buddyAction } = useMemo(() => {
+    const lead = pickSpriteAction();
+    const buddy = pickSpriteAction(lead);
+    return { leadAction: lead, buddyAction: buddy };
+  }, [plan]);
 
   const wordScale = useSharedValue(0.2);
   const wordOpacity = useSharedValue(0);
@@ -227,12 +234,17 @@ export function StandardRewardOverlay({
                 <PalSquadActor
                   character={plan.lead}
                   size={leadSize}
+                  action={isGoodTry ? undefined : leadAction}
                   fixedPose={isGoodTry ? 'good_try' : undefined}
                   celebration={!!plan.centerMilestoneBurst || isPresent}
                 />
               )}
               {plan.variant && !isGoodTry && (
-                <PalSquadActor character={plan.variant} size={buddySize} />
+                <PalSquadActor
+                  character={plan.variant}
+                  size={buddySize}
+                  action={buddyAction}
+                />
               )}
             </View>
 

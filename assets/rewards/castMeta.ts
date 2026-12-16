@@ -12,6 +12,14 @@ export type PoseId =
   | 'celebration'
   | 'good_try';
 
+/** Looping sprite sheet actions (20 frames, seamless 20→1). */
+export type SpriteActionId =
+  | 'cheer-jump'
+  | 'dance'
+  | 'clap'
+  | 'spin-wave'
+  | 'bounce-wiggle';
+
 export type FxId = 'confetti_cannon' | 'starburst' | 'finale_confetti';
 
 /** Lead always Zoom; cheerleaders rotate without immediate last-2 repeats. */
@@ -35,8 +43,22 @@ export const SQUAD: readonly CharacterId[] = [
   'wiggle',
 ] as const;
 
-/** Pose cycle during a celebration hold (~250ms swaps). */
+/** @deprecated still-pose cycle — celebrations use SPRITE_ACTIONS now. */
 export const POSE_CYCLE: readonly PoseId[] = ['cheer', 'jump', 'dance', 'wow'] as const;
+
+export const SPRITE_ACTIONS: readonly SpriteActionId[] = [
+  'cheer-jump',
+  'dance',
+  'clap',
+  'spin-wave',
+  'bounce-wiggle',
+] as const;
+
+/** Native tile size of optimized sheets (see scripts/optimize-pal-sprites.py). */
+export const SPRITE_TILE = 256;
+export const SPRITE_FRAME_COUNT = 20;
+/** ~12 fps — seamless loop. */
+export const SPRITE_FPS = 12;
 
 export const WORD_POOL = [
   'AWESOME!',
@@ -47,3 +69,14 @@ export const WORD_POOL = [
   'BOOM!',
   'LET’S GO!',
 ] as const;
+
+/** Pick a sprite action, optionally avoiding one just used. */
+export function pickSpriteAction(
+  avoid?: SpriteActionId | null,
+  random: () => number = Math.random
+): SpriteActionId {
+  const pool = avoid
+    ? SPRITE_ACTIONS.filter((a) => a !== avoid)
+    : SPRITE_ACTIONS;
+  return pool[Math.floor(random() * pool.length)] ?? SPRITE_ACTIONS[0];
+}

@@ -1,5 +1,5 @@
-import React, { useEffect, useRef } from 'react';
-import { Image, StyleSheet, Text, View, useWindowDimensions, type View as RNView } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { StyleSheet, Text, View, useWindowDimensions, type View as RNView } from 'react-native';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -9,10 +9,11 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import { PAL_SQUAD_IMAGES, type CharacterId } from '../../assets/rewards/cast';
+import { type CharacterId } from '../../assets/rewards/cast';
 import { SQUAD } from '../../assets/rewards/castMeta';
 import { getStampSlotCenter } from '../../utils/stampSlotLayout';
 import { ConfettiCannons } from './ConfettiCannons';
+import { PalSquadActor } from './PalSquadActor';
 import { STAMP_ROW_HEIGHT, STAMP_SLOT_SIZE } from './StampRow';
 import { useReduceMotion } from '../../utils/reduceMotion';
 
@@ -35,8 +36,8 @@ interface PalStampRevealProps {
 }
 
 /**
- * Party Present reveal: LARGE celebration-sized Pal, then shrinks while
- * flying straight into THAT Pal's stamp silhouette.
+ * Party Present reveal: LARGE cheer-jump loop, freeze, then shrink-fly
+ * into THAT Pal's stamp silhouette.
  */
 export function PalStampReveal({
   character,
@@ -49,8 +50,8 @@ export function PalStampReveal({
   const short = Math.min(width, height);
   // Same ballpark as StandardRewardOverlay lead (~0.38); stay clearly huge vs stamp.
   const size = Math.round(short * 0.42);
-  const source = PAL_SQUAD_IMAGES[character].cheer ?? PAL_SQUAD_IMAGES.zoom.cheer!;
   const rootRef = useRef<RNView | null>(null);
+  const [frozen, setFrozen] = useState(false);
 
   const opacity = useSharedValue(0);
   const scale = useSharedValue(0.35);
@@ -76,6 +77,7 @@ export function PalStampReveal({
   useEffect(() => {
     landed.current = false;
     finished.current = false;
+    setFrozen(false);
 
     const appearMs = reduceMotion ? 100 : 220;
     const holdMs = reduceMotion ? 400 : rowComplete ? 1200 : 1000;
@@ -87,6 +89,7 @@ export function PalStampReveal({
     let landTimer: ReturnType<typeof setTimeout> | null = null;
     let doneTimer: ReturnType<typeof setTimeout> | null = null;
     let flyScaleTimer: ReturnType<typeof setTimeout> | null = null;
+    let freezeTimer: ReturnType<typeof setTimeout> | null = null;
     let cancelled = false;
 
     const runFly = (originX: number, originY: number) => {
@@ -110,6 +113,11 @@ export function PalStampReveal({
       labelOpacity.value = withDelay(appearMs, withTiming(1, { duration: 180 }));
 
       const flyStart = appearMs + holdMs;
+      // Freeze cheer-jump on the hold frame before the fly shrinks to the slot.
+      freezeTimer = setTimeout(() => {
+        if (!cancelled) setFrozen(true);
+      }, Math.max(0, flyStart - 40));
+
       translateX.value = withDelay(
         flyStart,
         withTiming(dx, { duration: flyMs, easing: Easing.inOut(Easing.cubic) })
@@ -167,6 +175,7 @@ export function PalStampReveal({
       if (landTimer) clearTimeout(landTimer);
       if (doneTimer) clearTimeout(doneTimer);
       if (flyScaleTimer) clearTimeout(flyScaleTimer);
+      if (freezeTimer) clearTimeout(freezeTimer);
     };
   }, [character, rowComplete, reduceMotion, height, width, size]);
 
@@ -199,7 +208,14 @@ export function PalStampReveal({
       )}
 
       <Animated.View style={[styles.palWrap, { width: size, height: size }, palStyle]}>
-        <Image source={source} style={{ width: size, height: size }} resizeMode="contain" />
+        <PalSquadActor
+          character={character}
+          size={size}
+          action="cheer-jump"
+          frozen={frozen}
+          embedded
+          reduceMotionOverride={reduceMotion}
+        />
       </Animated.View>
 
       <Animated.View style={[styles.labelWrap, labelStyle]}>

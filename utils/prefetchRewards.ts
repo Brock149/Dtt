@@ -3,12 +3,18 @@
  * Uses RN Image.prefetch only (no expo-asset dependency).
  */
 import { Image } from 'react-native';
-import { FX_LOTTIE, PAL_SQUAD_IMAGES, SQUAD, ZOOM_FACE } from '../assets/rewards/cast';
+import {
+  FX_LOTTIE,
+  PAL_SQUAD_IMAGES,
+  SQUAD,
+  ZOOM_FACE,
+  allSpriteSheetModules,
+} from '../assets/rewards/cast';
 
 let warmed = false;
 
 function moduleIds(): number[] {
-  const modules: number[] = [ZOOM_FACE];
+  const modules: number[] = [ZOOM_FACE, ...allSpriteSheetModules()];
   for (const id of SQUAD) {
     const poses = PAL_SQUAD_IMAGES[id];
     for (const key of Object.keys(poses) as (keyof typeof poses)[]) {

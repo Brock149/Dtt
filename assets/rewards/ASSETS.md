@@ -6,12 +6,13 @@ Offline-bundled only (no runtime CDN). Theme: **Party Arcade**.
 
 | Path | Notes |
 |---|---|
-| `pal-squad/*.png` | Transparent stills (~400×400). Characters: Zoom (lead), Pop, Gigi, Boba, Wiggle. |
+| `pal-squad/*.png` | Transparent stills (~400×400) for stamps / HUD / good_try. |
 | `pal-squad/zoom-face.png` | Cropped Zoom head for Party meter / streak HUD badge. |
+| `pal-squad-sprites/{char}/*-sheet.webp` | 20-frame horizontal loops (256px tiles, ~12 fps). Actions: cheer-jump, dance, clap, spin-wave, bounce-wiggle. |
 
 **Credit:** Original AI-generated art for development. To be finalized by an illustrator before shipping polished art. Feet anchor ~36px from bottom of each full-body pose.
 
-Animated in-app with Reanimated (spring pop, squash-and-stretch, ~250ms pose swaps) — not Lottie character loops.
+Celebrations play WebP sprite sheets (slice via `translateX`). Stills remain for StampRow / good_try.
 
 ## Google Noto Animated Emoji (FX only)
 

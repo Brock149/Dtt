@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Image, StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -11,64 +11,71 @@ import Animated, {
 } from 'react-native-reanimated';
 import {
   PAL_SQUAD_IMAGES,
-  POSE_CYCLE,
+  PAL_SPRITE_SHEETS,
+  SPRITE_FPS,
+  SPRITE_FRAME_COUNT,
   type CharacterId,
   type PoseId,
+  type SpriteActionId,
 } from '../../assets/rewards/cast';
 import { useReduceMotion } from '../../utils/reduceMotion';
 
 interface PalSquadActorProps {
   character: CharacterId;
-  /** Override pose cycle (e.g. good_try / celebration only). */
-  fixedPose?: PoseId;
   size: number;
-  /** Prefer celebration pose as first frame when true. */
+  /** Looping sprite action. Defaults to bounce-wiggle. */
+  action?: SpriteActionId;
+  /** Still-image fallback (e.g. good_try) — skips sprite sheet. */
+  fixedPose?: PoseId;
+  /** Prefer cheer-jump when no action passed and celebration. */
   celebration?: boolean;
+  /** Stop looping and hold the current frame. */
+  frozen?: boolean;
+  /** Parent already animates entrance — skip internal pop/fade. */
+  embedded?: boolean;
   reduceMotionOverride?: boolean;
 }
 
-const CROSSFADE_MS = 160;
-
 /**
- * Still PNG character — Reanimated spring + pose crossfade + wiggle.
- * Overlap outgoing/incoming poses so swaps never blank-flash.
- * Bottom-aligned so feet stay put across pose swaps.
+ * Pal Squad actor — looping sprite sheet (~12 fps) with spring pop.
+ * Still PNGs only for fixedPose (good_try) or reduce-motion.
  */
 export function PalSquadActor({
   character,
-  fixedPose,
   size,
+  action,
+  fixedPose,
   celebration = false,
+  frozen = false,
+  embedded = false,
   reduceMotionOverride,
 }: PalSquadActorProps) {
   const reduceMotionHook = useReduceMotion();
   const reduceMotion = reduceMotionOverride ?? reduceMotionHook;
-  const images = PAL_SQUAD_IMAGES[character];
-  const cycle: PoseId[] = fixedPose
-    ? [fixedPose]
-    : celebration && images.celebration
-      ? ['celebration', 'dance', 'jump', 'cheer']
-      : [...POSE_CYCLE];
+  const resolvedAction: SpriteActionId =
+    action ?? (celebration ? 'cheer-jump' : 'bounce-wiggle');
+  const sheet = PAL_SPRITE_SHEETS[character][resolvedAction];
+  const still =
+    fixedPose != null
+      ? PAL_SQUAD_IMAGES[character][fixedPose] ??
+        PAL_SQUAD_IMAGES[character].cheer ??
+        PAL_SQUAD_IMAGES.zoom.cheer!
+      : null;
 
-  const [poseIndex, setPoseIndex] = useState(0);
-  const pose = cycle[poseIndex % cycle.length];
-  const source = images[pose] ?? images.cheer!;
-
-  const [outgoing, setOutgoing] = useState<{
-    source: NonNullable<typeof source>;
-    key: number;
-  } | null>(null);
-  const prevSourceRef = useRef(source);
-  const fadeKeyRef = useRef(0);
-
-  const scaleX = useSharedValue(0.35);
-  const scaleY = useSharedValue(0.35);
+  const [frame, setFrame] = useState(0);
+  const scaleX = useSharedValue(embedded ? 1 : 0.35);
+  const scaleY = useSharedValue(embedded ? 1 : 0.35);
   const rot = useSharedValue(0);
-  const opacity = useSharedValue(0);
-  const incomingOpacity = useSharedValue(1);
-  const outgoingOpacity = useSharedValue(0);
+  const opacity = useSharedValue(embedded ? 1 : 0);
 
   useEffect(() => {
+    if (embedded) {
+      opacity.value = 1;
+      scaleX.value = 1;
+      scaleY.value = 1;
+      rot.value = 0;
+      return;
+    }
     opacity.value = withTiming(1, { duration: 90 });
     if (reduceMotion) {
       scaleX.value = withTiming(1, { duration: 160 });
@@ -76,56 +83,38 @@ export function PalSquadActor({
       return;
     }
     scaleX.value = withSequence(
-      withSpring(1.18, { damping: 6, stiffness: 170 }),
-      withTiming(0.92, { duration: 70 }),
-      withSpring(1, { damping: 9, stiffness: 150 })
+      withSpring(1.12, { damping: 7, stiffness: 160 }),
+      withTiming(0.96, { duration: 60 }),
+      withSpring(1, { damping: 10, stiffness: 150 })
     );
     scaleY.value = withSequence(
-      withSpring(0.88, { damping: 6, stiffness: 170 }),
-      withTiming(1.12, { duration: 70 }),
-      withSpring(1, { damping: 9, stiffness: 150 })
+      withSpring(0.92, { damping: 7, stiffness: 160 }),
+      withTiming(1.06, { duration: 60 }),
+      withSpring(1, { damping: 10, stiffness: 150 })
     );
     rot.value = withRepeat(
       withSequence(
-        withTiming(-5, { duration: 140, easing: Easing.inOut(Easing.sin) }),
-        withTiming(5, { duration: 140, easing: Easing.inOut(Easing.sin) }),
-        withTiming(0, { duration: 120 })
+        withTiming(-3, { duration: 160, easing: Easing.inOut(Easing.sin) }),
+        withTiming(3, { duration: 160, easing: Easing.inOut(Easing.sin) }),
+        withTiming(0, { duration: 140 })
       ),
       -1,
       false
     );
-  }, [character, reduceMotion]);
+  }, [character, resolvedAction, reduceMotion, embedded]);
 
   useEffect(() => {
-    if (reduceMotion || cycle.length <= 1) return;
+    setFrame(0);
+  }, [character, resolvedAction]);
+
+  useEffect(() => {
+    if (still || reduceMotion || frozen) return;
+    const ms = Math.round(1000 / SPRITE_FPS);
     const t = setInterval(() => {
-      setPoseIndex((i) => (i + 1) % cycle.length);
-    }, 350);
+      setFrame((f) => (f + 1) % SPRITE_FRAME_COUNT);
+    }, ms);
     return () => clearInterval(t);
-  }, [character, reduceMotion, cycle.length]);
-
-  // Crossfade when the pose image changes — keep previous frame until new is opaque.
-  useEffect(() => {
-    const prev = prevSourceRef.current;
-    prevSourceRef.current = source;
-    if (prev === source || reduceMotion) {
-      incomingOpacity.value = 1;
-      outgoingOpacity.value = 0;
-      setOutgoing(null);
-      return;
-    }
-    fadeKeyRef.current += 1;
-    const key = fadeKeyRef.current;
-    setOutgoing({ source: prev, key });
-    incomingOpacity.value = 0;
-    outgoingOpacity.value = 1;
-    incomingOpacity.value = withTiming(1, { duration: CROSSFADE_MS });
-    outgoingOpacity.value = withTiming(0, { duration: CROSSFADE_MS });
-    const clear = setTimeout(() => {
-      setOutgoing((cur) => (cur?.key === key ? null : cur));
-    }, CROSSFADE_MS + 40);
-    return () => clearTimeout(clear);
-  }, [source, reduceMotion]);
+  }, [still, reduceMotion, frozen, character, resolvedAction]);
 
   const animStyle = useAnimatedStyle(() => ({
     opacity: opacity.value,
@@ -136,29 +125,35 @@ export function PalSquadActor({
     ],
   }));
 
-  const incomingStyle = useAnimatedStyle(() => ({
-    opacity: incomingOpacity.value,
-  }));
+  const holdFrame = frozen ? frame : frame;
 
-  const outgoingStyle = useAnimatedStyle(() => ({
-    opacity: outgoingOpacity.value,
-  }));
+  if (still) {
+    return (
+      <Animated.View style={[styles.wrap, { width: size, height: size }, animStyle]}>
+        <View style={[styles.shadow, { width: size * 0.55, bottom: size * 0.04 }]} />
+        <Image source={still} style={{ width: size, height: size }} resizeMode="contain" />
+      </Animated.View>
+    );
+  }
+
+  // Sheet is 20×TILE wide × TILE tall; display at `size` per tile.
+  const sheetW = size * SPRITE_FRAME_COUNT;
+  const showFrame = reduceMotion ? 0 : holdFrame;
 
   return (
     <Animated.View style={[styles.wrap, { width: size, height: size }, animStyle]}>
       <View style={[styles.shadow, { width: size * 0.55, bottom: size * 0.04 }]} />
-      {outgoing && (
-        <Animated.Image
-          source={outgoing.source}
-          style={[styles.poseLayer, { width: size, height: size }, outgoingStyle]}
-          resizeMode="contain"
+      <View style={[styles.clip, { width: size, height: size }]}>
+        <Image
+          source={sheet}
+          style={{
+            width: sheetW,
+            height: size,
+            transform: [{ translateX: -showFrame * size }],
+          }}
+          resizeMode="stretch"
         />
-      )}
-      <Animated.Image
-        source={source}
-        style={[styles.poseLayer, { width: size, height: size }, incomingStyle]}
-        resizeMode="contain"
-      />
+      </View>
     </Animated.View>
   );
 }
@@ -168,10 +163,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'flex-end',
   },
-  poseLayer: {
-    position: 'absolute',
-    left: 0,
-    bottom: 0,
+  clip: {
+    overflow: 'hidden',
   },
   shadow: {
     position: 'absolute',
