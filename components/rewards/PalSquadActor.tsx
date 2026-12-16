@@ -11,7 +11,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import {
   PAL_SQUAD_IMAGES,
-  PAL_SPRITE_SHEETS,
+  PAL_SPRITE_FRAMES,
   SPRITE_FPS,
   SPRITE_FRAME_COUNT,
   SPRITE_TILE,
@@ -26,7 +26,7 @@ interface PalSquadActorProps {
   size: number;
   /** Looping sprite action. Defaults to bounce-wiggle. */
   action?: SpriteActionId;
-  /** Still-image fallback (e.g. good_try) — skips sprite sheet. */
+  /** Still-image fallback (e.g. good_try) — skips sprite loop. */
   fixedPose?: PoseId;
   /** Prefer cheer-jump when no action passed and celebration. */
   celebration?: boolean;
@@ -38,7 +38,8 @@ interface PalSquadActorProps {
 }
 
 /**
- * Pal Squad actor — looping sprite sheet (~12 fps) with spring pop.
+ * Pal Squad actor — discrete 512px frames (~12 fps) with spring pop.
+ * Per-frame Images avoid soft sheet crop/stretch sampling on Android.
  * Still PNGs only for fixedPose (good_try) or reduce-motion.
  */
 export function PalSquadActor({
@@ -55,7 +56,7 @@ export function PalSquadActor({
   const reduceMotion = reduceMotionOverride ?? reduceMotionHook;
   const resolvedAction: SpriteActionId =
     action ?? (celebration ? 'cheer-jump' : 'bounce-wiggle');
-  const sheet = PAL_SPRITE_SHEETS[character][resolvedAction];
+  const frames = PAL_SPRITE_FRAMES[character][resolvedAction];
   const still =
     fixedPose != null
       ? PAL_SQUAD_IMAGES[character][fixedPose] ??
@@ -129,6 +130,8 @@ export function PalSquadActor({
   // Snap display size to physical pixels — avoids soft half-pixel scaling.
   const drawSize = PixelRatio.roundToNearestPixel(size);
   const frameIndex = reduceMotion ? 0 : frame;
+  const androidScale =
+    Platform.OS === 'android' ? ({ resizeMethod: 'scale' as const }) : null;
 
   if (still) {
     return (
@@ -138,32 +141,24 @@ export function PalSquadActor({
           source={still}
           style={{ width: drawSize, height: drawSize }}
           resizeMode="contain"
-          {...(Platform.OS === 'android' ? { resizeMethod: 'scale' as const } : null)}
+          {...androidScale}
         />
       </Animated.View>
     );
   }
 
-  // Sheet is 20×SPRITE_TILE wide × SPRITE_TILE tall. Scale uniformly to drawSize.
-  const sheetW = drawSize * SPRITE_FRAME_COUNT;
+  const source = frames[frameIndex] ?? frames[0];
 
   return (
     <Animated.View style={[styles.wrap, { width: drawSize, height: drawSize }, animStyle]}>
       <View style={[styles.shadow, { width: drawSize * 0.55, bottom: drawSize * 0.04 }]} />
-      <View style={[styles.clip, { width: drawSize, height: drawSize }]}>
-        <Image
-          source={sheet}
-          style={{
-            width: sheetW,
-            height: drawSize,
-            transform: [{ translateX: -frameIndex * drawSize }],
-          }}
-          // Uniform scale of a 512px tile — avoid nearest-neighbor "stretch" softness.
-          resizeMode="stretch"
-          {...(Platform.OS === 'android' ? { resizeMethod: 'scale' as const } : null)}
-          accessibilityLabel={`${character} ${resolvedAction} sprite (${SPRITE_TILE}px)`}
-        />
-      </View>
+      <Image
+        source={source}
+        style={{ width: drawSize, height: drawSize }}
+        resizeMode="contain"
+        {...androidScale}
+        accessibilityLabel={`${character} ${resolvedAction} sprite (${SPRITE_TILE}px frame ${frameIndex + 1})`}
+      />
     </Animated.View>
   );
 }
@@ -172,9 +167,6 @@ const styles = StyleSheet.create({
   wrap: {
     alignItems: 'center',
     justifyContent: 'flex-end',
-  },
-  clip: {
-    overflow: 'hidden',
   },
   shadow: {
     position: 'absolute',

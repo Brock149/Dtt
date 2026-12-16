@@ -110,7 +110,8 @@ export default function GameScreen() {
     void prefetchRewardAssets();
     void refreshReduceMotion();
     return () => {
-      unloadSounds();
+      // Fire-and-forget — never let HostDestroy / wrong-thread AV errors escape.
+      void unloadSounds().catch(() => undefined);
       if (advanceTimer.current) clearTimeout(advanceTimer.current);
       if (dismissTimer.current) clearTimeout(dismissTimer.current);
       if (snapTimer.current) clearTimeout(snapTimer.current);

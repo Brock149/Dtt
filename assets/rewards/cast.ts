@@ -1,5 +1,5 @@
 /**
- * Pal Squad cast — still PNGs (stamps/HUD) + looping WebP sprite sheets (juice).
+ * Pal Squad cast — still PNGs (stamps/HUD) + discrete 512px sprite frames (juice).
  * FX remain abstract Lottie (offline). Noto fire kept for EdgeFire only.
  */
 
@@ -24,8 +24,9 @@ export {
   pickSpriteAction,
 } from './castMeta';
 
-import type { CharacterId, PoseId, SpriteActionId, FxId } from './castMeta';
-import { SPRITE_ACTIONS, SQUAD } from './castMeta';
+export { PAL_SPRITE_FRAMES, allSpriteFrameModules } from './spriteFrames';
+
+import type { CharacterId, PoseId, FxId } from './castMeta';
 
 export const PAL_SQUAD_IMAGES: Record<
   CharacterId,
@@ -64,60 +65,6 @@ export const PAL_SQUAD_IMAGES: Record<
     wow: require('./pal-squad/wiggle-wow.png'),
   },
 };
-
-/** 20-frame horizontal sheets (512px tiles, high-quality WebP). Slice via translateX. */
-export const PAL_SPRITE_SHEETS: Record<
-  CharacterId,
-  Record<SpriteActionId, ReturnType<typeof require>>
-> = {
-  zoom: {
-    'cheer-jump': require('./pal-squad-sprites/zoom/zoom-cheer-jump-sheet.webp'),
-    dance: require('./pal-squad-sprites/zoom/zoom-dance-sheet.webp'),
-    clap: require('./pal-squad-sprites/zoom/zoom-clap-sheet.webp'),
-    'spin-wave': require('./pal-squad-sprites/zoom/zoom-spin-wave-sheet.webp'),
-    'bounce-wiggle': require('./pal-squad-sprites/zoom/zoom-bounce-wiggle-sheet.webp'),
-  },
-  pop: {
-    'cheer-jump': require('./pal-squad-sprites/pop/pop-cheer-jump-sheet.webp'),
-    dance: require('./pal-squad-sprites/pop/pop-dance-sheet.webp'),
-    clap: require('./pal-squad-sprites/pop/pop-clap-sheet.webp'),
-    'spin-wave': require('./pal-squad-sprites/pop/pop-spin-wave-sheet.webp'),
-    'bounce-wiggle': require('./pal-squad-sprites/pop/pop-bounce-wiggle-sheet.webp'),
-  },
-  gigi: {
-    'cheer-jump': require('./pal-squad-sprites/gigi/gigi-cheer-jump-sheet.webp'),
-    dance: require('./pal-squad-sprites/gigi/gigi-dance-sheet.webp'),
-    clap: require('./pal-squad-sprites/gigi/gigi-clap-sheet.webp'),
-    'spin-wave': require('./pal-squad-sprites/gigi/gigi-spin-wave-sheet.webp'),
-    'bounce-wiggle': require('./pal-squad-sprites/gigi/gigi-bounce-wiggle-sheet.webp'),
-  },
-  boba: {
-    'cheer-jump': require('./pal-squad-sprites/boba/boba-cheer-jump-sheet.webp'),
-    dance: require('./pal-squad-sprites/boba/boba-dance-sheet.webp'),
-    clap: require('./pal-squad-sprites/boba/boba-clap-sheet.webp'),
-    'spin-wave': require('./pal-squad-sprites/boba/boba-spin-wave-sheet.webp'),
-    'bounce-wiggle': require('./pal-squad-sprites/boba/boba-bounce-wiggle-sheet.webp'),
-  },
-  wiggle: {
-    'cheer-jump': require('./pal-squad-sprites/wiggle/wiggle-cheer-jump-sheet.webp'),
-    dance: require('./pal-squad-sprites/wiggle/wiggle-dance-sheet.webp'),
-    clap: require('./pal-squad-sprites/wiggle/wiggle-clap-sheet.webp'),
-    'spin-wave': require('./pal-squad-sprites/wiggle/wiggle-spin-wave-sheet.webp'),
-    'bounce-wiggle': require('./pal-squad-sprites/wiggle/wiggle-bounce-wiggle-sheet.webp'),
-  },
-};
-
-/** Flat list of sheet modules for prefetch. */
-export function allSpriteSheetModules(): number[] {
-  const out: number[] = [];
-  for (const id of SQUAD) {
-    for (const action of SPRITE_ACTIONS) {
-      const mod = PAL_SPRITE_SHEETS[id][action];
-      if (typeof mod === 'number') out.push(mod);
-    }
-  }
-  return out;
-}
 
 export const ZOOM_FACE = require('./pal-squad/zoom-face.png');
 

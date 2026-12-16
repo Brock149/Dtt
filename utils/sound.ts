@@ -1,4 +1,5 @@
 import { Audio } from 'expo-av';
+import { InteractionManager, Platform } from 'react-native';
 import { INDEPENDENT_VOLUME, PROMPTED_VOLUME } from './soundMath';
 
 export { INDEPENDENT_VOLUME, PROMPTED_VOLUME, semitoneRate } from './soundMath';
@@ -29,6 +30,62 @@ let appliedRate = 1;
 let soundBusy = false;
 /** Bumped on every unload so in-flight play ops can bail. */
 let soundEpoch = 0;
+/** Serialize release so we never double-unload the same instance. */
+let releaseChain: Promise<void> = Promise.resolve();
+
+/**
+ * Release an Expo AV Sound without throwing across HostDestroy / wrong-thread.
+ * ExoPlayer must be touched on the main thread; during Metro reload, JS cleanup
+ * can race HostDestroy on mqt_native_modules — swallow those errors.
+ */
+function releaseSoundSafe(sound: Audio.Sound | null): Promise<void> {
+  if (!sound) return Promise.resolve();
+  return new Promise<void>((resolve) => {
+    const finish = () => resolve();
+    const run = async () => {
+      try {
+        sound.setOnPlaybackStatusUpdate(null);
+      } catch {
+        /* ignore */
+      }
+      try {
+        const status = await sound.getStatusAsync();
+        if (!status.isLoaded) {
+          finish();
+          return;
+        }
+      } catch {
+        finish();
+        return;
+      }
+      try {
+        await sound.stopAsync();
+      } catch {
+        /* already stopped / wrong thread */
+      }
+      try {
+        await sound.unloadAsync();
+      } catch {
+        /* HostDestroy / IllegalStateException wrong-thread */
+      }
+      finish();
+    };
+
+    // Defer past the current native HostDestroy tick when possible.
+    const schedule =
+      Platform.OS === 'android'
+        ? (fn: () => void) => {
+            InteractionManager.runAfterInteractions(() => {
+              setTimeout(fn, 0);
+            });
+          }
+        : (fn: () => void) => setTimeout(fn, 0);
+
+    schedule(() => {
+      void run().catch(() => finish());
+    });
+  });
+}
 
 export async function loadSounds(soundId: SoundId = 'correct') {
   try {
@@ -40,18 +97,13 @@ export async function loadSounds(soundId: SoundId = 'correct') {
     if (rewardSound && currentSoundId === soundId) return;
     soundBusy = true;
     const epoch = ++soundEpoch;
-    if (rewardSound) {
-      try {
-        await rewardSound.stopAsync();
-      } catch {
-        /* already stopped */
-      }
-      try {
-        await rewardSound.unloadAsync();
-      } catch {
-        /* already unloaded */
-      }
-      rewardSound = null;
+    const prev = rewardSound;
+    rewardSound = null;
+    if (prev) {
+      releaseChain = releaseChain
+        .then(() => releaseSoundSafe(prev))
+        .catch(() => undefined);
+      await releaseChain;
     }
     if (epoch !== soundEpoch) {
       soundBusy = false;
@@ -63,11 +115,9 @@ export async function loadSounds(soundId: SoundId = 'correct') {
       { shouldPlay: false, volume: INDEPENDENT_VOLUME, rate: 1.0, shouldCorrectPitch: false }
     );
     if (epoch !== soundEpoch) {
-      try {
-        await sound.unloadAsync();
-      } catch {
-        /* ignore */
-      }
+      releaseChain = releaseChain
+        .then(() => releaseSoundSafe(sound))
+        .catch(() => undefined);
       soundBusy = false;
       return;
     }
@@ -100,7 +150,6 @@ export async function playRewardSound(opts: PlaySoundOpts = {}) {
 
     const volume = opts.volume ?? INDEPENDENT_VOLUME;
     const rate = 1;
-    // Fire volume without awaiting — catch unload races (promise + sync).
     void sound.setVolumeAsync(volume).catch(() => undefined);
     if (appliedRate !== rate) {
       appliedRate = rate;
@@ -115,24 +164,25 @@ export async function playRewardSound(opts: PlaySoundOpts = {}) {
   }
 }
 
+/**
+ * Safe unload for unmount / Metro reload. Never rejects — HostDestroy can hit
+ * ExoPlayer on the wrong thread; we null the ref first and release best-effort.
+ */
 export async function unloadSounds() {
   soundBusy = true;
   soundEpoch += 1;
   const sound = rewardSound;
   rewardSound = null;
   appliedRate = 1;
+  releaseChain = releaseChain
+    .then(() => releaseSoundSafe(sound))
+    .catch(() => undefined)
+    .finally(() => {
+      soundBusy = false;
+    });
   try {
-    if (sound) {
-      try {
-        await sound.stopAsync();
-      } catch {
-        /* ignore */
-      }
-      await sound.unloadAsync();
-    }
+    await releaseChain;
   } catch {
-    // Ignore unload errors
-  } finally {
     soundBusy = false;
   }
 }

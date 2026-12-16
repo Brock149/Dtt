@@ -12,7 +12,7 @@ export type PoseId =
   | 'celebration'
   | 'good_try';
 
-/** Looping sprite sheet actions (20 frames, seamless 20→1). */
+/** Looping sprite actions (20 discrete 512px frames, seamless 20→1). */
 export type SpriteActionId =
   | 'cheer-jump'
   | 'dance'
@@ -54,7 +54,7 @@ export const SPRITE_ACTIONS: readonly SpriteActionId[] = [
   'bounce-wiggle',
 ] as const;
 
-/** Native tile size of in-app sheets (512 source, no soft downscale). */
+/** Native size of each discrete in-app frame (512 source, no soft downscale). */
 export const SPRITE_TILE = 512;
 export const SPRITE_FRAME_COUNT = 20;
 /** ~12 fps — seamless loop. */
