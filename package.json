@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@react-native-community/netinfo": "11.4.1",
+    "@shopify/react-native-skia": "2.2.12",
     "@supabase/supabase-js": "^2.103.0",
     "babel-preset-expo": "~54.0.10",
     "expo": "~54.0.33",

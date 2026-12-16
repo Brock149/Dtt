@@ -8,11 +8,12 @@ Offline-bundled only (no runtime CDN). Theme: **Party Arcade**.
 |---|---|
 | `pal-squad/*.png` | Transparent stills (~400×400) for stamps / HUD / good_try. |
 | `pal-squad/zoom-face.png` | Cropped Zoom head for Party meter / streak HUD badge. |
-| `pal-squad-sprites/{char}/*-sheet.webp` | Horizontal **512px×20** sheets (~12 fps, q95 WebP). One Image load + Reanimated translateX crop. |
+| `pal-squad-sprites/{char}/{action}/01.webp`…`20.webp` | Discrete **512px** frames (q95 WebP). Fixed-source bank — opacity flip only. |
+| `pal-squad-sprites/{char}/*-sheet.webp` | Horizontal sheets kept for tooling / Skia experiments. |
 
 **Credit:** Original AI-generated art for development. To be finalized by an illustrator before shipping polished art. Feet anchor ~36px from bottom of each full-body pose.
 
-Celebrations use a single sheet Image (source never swaps). Stills remain for StampRow / good_try.
+Celebrations mount all 20 frame Images once (stable `require` sources) and flip opacity — crisp like build 31, no per-tick source swaps. Stills remain for StampRow / good_try.
 
 ## Google Noto Animated Emoji (FX only)
 

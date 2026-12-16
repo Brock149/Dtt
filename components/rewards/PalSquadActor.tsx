@@ -1,8 +1,10 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Image, PixelRatio, Platform, StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
   cancelAnimation,
+  runOnJS,
+  useAnimatedReaction,
   useAnimatedStyle,
   useSharedValue,
   withRepeat,
@@ -12,7 +14,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import {
   PAL_SQUAD_IMAGES,
-  PAL_SPRITE_SHEETS,
+  PAL_SPRITE_FRAMES,
   SPRITE_FPS,
   SPRITE_FRAME_COUNT,
   SPRITE_TILE,
@@ -38,14 +40,108 @@ interface PalSquadActorProps {
   reduceMotionOverride?: boolean;
 }
 
+type FrameMod = (typeof PAL_SPRITE_FRAMES)[CharacterId][SpriteActionId][number];
+
 const androidImgProps =
   Platform.OS === 'android'
     ? ({ resizeMethod: 'scale' as const, fadeDuration: 0 } as const)
     : null;
 
 /**
- * Pal Squad actor — one 512px sheet Image + Reanimated translateX crop.
- * Source never changes after mount (no per-frame native Image load callbacks).
+ * Fixed-source frame bank: all 20 Images mount once with stable `require()`
+ * sources. Only opacity flips — no remount, no source swap, no per-frame
+ * native load callbacks. Sharpness matches build 31 discrete frames.
+ */
+function FixedSourceFrameBank({
+  frames,
+  drawSize,
+  frozen,
+  reduceMotion,
+  label,
+}: {
+  frames: FrameMod[];
+  drawSize: number;
+  frozen: boolean;
+  reduceMotion: boolean;
+  label: string;
+}) {
+  const count = frames.length;
+  const progress = useSharedValue(0);
+  const [frame, setFrame] = useState(0);
+
+  // Warm-decode every frame once up front (not on the animation tick).
+  useEffect(() => {
+    for (const mod of frames) {
+      if (typeof mod !== 'number') continue;
+      const resolved = Image.resolveAssetSource(mod);
+      if (resolved?.uri) {
+        void Image.prefetch(resolved.uri).catch(() => undefined);
+      }
+    }
+  }, [frames]);
+
+  useEffect(() => {
+    if (reduceMotion || count < 2) {
+      cancelAnimation(progress);
+      progress.value = 0;
+      setFrame(0);
+      return;
+    }
+    if (frozen) {
+      cancelAnimation(progress);
+      return;
+    }
+    progress.value = 0;
+    const durationMs = Math.round((SPRITE_FRAME_COUNT / SPRITE_FPS) * 1000);
+    progress.value = withRepeat(
+      withTiming(SPRITE_FRAME_COUNT, {
+        duration: durationMs,
+        easing: Easing.linear,
+      }),
+      -1,
+      false
+    );
+  }, [reduceMotion, frozen, count, progress, frames]);
+
+  useAnimatedReaction(
+    () => Math.floor(progress.value) % SPRITE_FRAME_COUNT,
+    (current, previous) => {
+      if (current !== previous) {
+        runOnJS(setFrame)(current);
+      }
+    },
+    [count]
+  );
+
+  const visible = reduceMotion ? 0 : frame;
+
+  return (
+    <View style={{ width: drawSize, height: drawSize }} accessibilityLabel={label}>
+      {frames.map((src, i) => (
+        <Image
+          key={i}
+          source={src}
+          style={[
+            styles.buf,
+            {
+              width: drawSize,
+              height: drawSize,
+              opacity: i === visible ? 1 : 0,
+            },
+          ]}
+          resizeMode="contain"
+          {...androidImgProps}
+          // Never change `source` after mount — key is stable index.
+          accessibilityElementsHidden={i !== visible}
+          importantForAccessibility={i === visible ? 'yes' : 'no-hide-descendants'}
+        />
+      ))}
+    </View>
+  );
+}
+
+/**
+ * Pal Squad actor — fixed-source 512px frame bank (~12 fps).
  * Still PNGs only for fixedPose (good_try) or reduce-motion.
  */
 export function PalSquadActor({
@@ -62,7 +158,7 @@ export function PalSquadActor({
   const reduceMotion = reduceMotionOverride ?? reduceMotionHook;
   const resolvedAction: SpriteActionId =
     action ?? (celebration ? 'cheer-jump' : 'bounce-wiggle');
-  const sheet = PAL_SPRITE_SHEETS[character][resolvedAction];
+  const frames = PAL_SPRITE_FRAMES[character][resolvedAction];
   const still =
     fixedPose != null
       ? PAL_SQUAD_IMAGES[character][fixedPose] ??
@@ -74,11 +170,6 @@ export function PalSquadActor({
   const scaleY = useSharedValue(embedded ? 1 : 0.35);
   const rot = useSharedValue(0);
   const opacity = useSharedValue(embedded ? 1 : 0);
-  /** 0 .. FRAME_COUNT — UI-thread scrubber; floor → frame index. */
-  const progress = useSharedValue(0);
-
-  const drawSize = PixelRatio.roundToNearestPixel(size);
-  const sheetW = PixelRatio.roundToNearestPixel(drawSize * SPRITE_FRAME_COUNT);
 
   useEffect(() => {
     if (embedded) {
@@ -115,29 +206,6 @@ export function PalSquadActor({
     );
   }, [character, resolvedAction, reduceMotion, embedded]);
 
-  useEffect(() => {
-    if (still || reduceMotion) {
-      cancelAnimation(progress);
-      progress.value = 0;
-      return;
-    }
-    if (frozen) {
-      // Hold current frame on the UI thread — do not restart or change source.
-      cancelAnimation(progress);
-      return;
-    }
-    progress.value = 0;
-    const durationMs = Math.round((SPRITE_FRAME_COUNT / SPRITE_FPS) * 1000);
-    progress.value = withRepeat(
-      withTiming(SPRITE_FRAME_COUNT, {
-        duration: durationMs,
-        easing: Easing.linear,
-      }),
-      -1,
-      false
-    );
-  }, [still, reduceMotion, frozen, character, resolvedAction, sheet]);
-
   const animStyle = useAnimatedStyle(() => ({
     opacity: opacity.value,
     transform: [
@@ -147,12 +215,7 @@ export function PalSquadActor({
     ],
   }));
 
-  const sheetStyle = useAnimatedStyle(() => {
-    const i = Math.floor(progress.value) % SPRITE_FRAME_COUNT;
-    return {
-      transform: [{ translateX: -i * drawSize }],
-    };
-  });
+  const drawSize = PixelRatio.roundToNearestPixel(size);
 
   if (still) {
     return (
@@ -171,15 +234,13 @@ export function PalSquadActor({
   return (
     <Animated.View style={[styles.wrap, { width: drawSize, height: drawSize }, animStyle]}>
       <View style={[styles.shadow, { width: drawSize * 0.55, bottom: drawSize * 0.04 }]} />
-      <View style={[styles.clip, { width: drawSize, height: drawSize }]}>
-        <Animated.Image
-          source={sheet}
-          style={[{ width: sheetW, height: drawSize }, sheetStyle]}
-          resizeMode="stretch"
-          {...androidImgProps}
-          accessibilityLabel={`${character} ${resolvedAction} sprite sheet (${SPRITE_TILE}px)`}
-        />
-      </View>
+      <FixedSourceFrameBank
+        frames={frames}
+        drawSize={drawSize}
+        frozen={frozen}
+        reduceMotion={reduceMotion}
+        label={`${character} ${resolvedAction} frame-bank (${SPRITE_TILE}px)`}
+      />
     </Animated.View>
   );
 }
@@ -189,8 +250,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'flex-end',
   },
-  clip: {
-    overflow: 'hidden',
+  buf: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
   },
   shadow: {
     position: 'absolute',

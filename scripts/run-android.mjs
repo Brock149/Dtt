@@ -80,6 +80,7 @@ function fingerprint() {
     'react-native-screens',
     'react-native-safe-area-context',
     'react-native-svg',
+    '@shopify/react-native-skia',
   ];
   const depLines = nativeDeps
     .map((name) => `${name}@${pkg.dependencies?.[name] ?? pkg.devDependencies?.[name] ?? ''}`)
