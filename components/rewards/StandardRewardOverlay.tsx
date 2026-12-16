@@ -255,8 +255,8 @@ export function StandardRewardOverlay({
                     styles.word,
                     {
                       fontSize: Math.min(
-                        plan.centerMilestoneBurst ? 40 : 48,
-                        Math.round(width * 0.085)
+                        plan.centerMilestoneBurst ? 30 : 36,
+                        Math.round(width * 0.064)
                       ),
                     },
                     isGoodTry && styles.wordSoft,
@@ -332,29 +332,29 @@ const styles = StyleSheet.create({
   },
   wordWrap: {
     zIndex: 6,
-    marginTop: 6,
-    paddingHorizontal: 18,
-    paddingVertical: 8,
-    borderRadius: 16,
+    marginTop: 4,
+    paddingHorizontal: 14,
+    paddingVertical: 5,
+    borderRadius: 12,
     backgroundColor: 'rgba(255,253,249,0.92)',
-    borderWidth: 4,
+    borderWidth: 3,
     borderColor: '#1B4332',
   },
   word: {
     fontWeight: '900',
     color: '#E76F51',
     textAlign: 'center',
-    letterSpacing: 1,
+    letterSpacing: 0.5,
     textShadowColor: '#1B4332',
-    textShadowOffset: { width: 2, height: 2 },
+    textShadowOffset: { width: 1, height: 1 },
     textShadowRadius: 0,
   },
   wordSoft: {
     color: '#2A9D8F',
-    fontSize: 28,
+    fontSize: 21,
   },
   tryAgain: {
-    fontSize: 22,
+    fontSize: 18,
     fontWeight: '700',
     color: REWARD_PALETTE.softGray,
     textAlign: 'center',
