@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Image, PixelRatio, Platform, StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
@@ -13,7 +13,6 @@ import {
   PAL_SQUAD_IMAGES,
   PAL_SPRITE_FRAMES,
   SPRITE_FPS,
-  SPRITE_FRAME_COUNT,
   SPRITE_TILE,
   type CharacterId,
   type PoseId,
@@ -37,9 +36,116 @@ interface PalSquadActorProps {
   reduceMotionOverride?: boolean;
 }
 
+type FrameMod = (typeof PAL_SPRITE_FRAMES)[CharacterId][SpriteActionId][number];
+
+const androidImgProps =
+  Platform.OS === 'android'
+    ? ({ resizeMethod: 'scale' as const, fadeDuration: 0 } as const)
+    : null;
+
+/**
+ * Dual-buffer frame flip — two Images stay mounted so the next frame is
+ * already decoded under the visible one. Flip opacity only; never unmount or
+ * replace the visible source (that caused blank flashes on Android).
+ */
+function DualBufferLoop({
+  frames,
+  drawSize,
+  frozen,
+  reduceMotion,
+  label,
+}: {
+  frames: FrameMod[];
+  drawSize: number;
+  frozen: boolean;
+  reduceMotion: boolean;
+  label: string;
+}) {
+  const count = frames.length;
+  /** Visible buffer is A when true. */
+  const [showA, setShowA] = useState(true);
+  const [idxA, setIdxA] = useState(0);
+  const [idxB, setIdxB] = useState(() => (count > 1 ? 1 : 0));
+  const visibleRef = useRef(0);
+  const showARef = useRef(true);
+
+  useEffect(() => {
+    visibleRef.current = 0;
+    showARef.current = true;
+    setShowA(true);
+    setIdxA(0);
+    setIdxB(count > 1 ? 1 : 0);
+    for (const mod of frames) {
+      if (typeof mod !== 'number') continue;
+      const resolved = Image.resolveAssetSource(mod);
+      if (resolved?.uri) {
+        void Image.prefetch(resolved.uri).catch(() => undefined);
+      }
+    }
+  }, [frames, count]);
+
+  useEffect(() => {
+    if (reduceMotion || frozen || count < 2) return;
+    const ms = Math.round(1000 / SPRITE_FPS);
+    const t = setInterval(() => {
+      const cur = visibleRef.current;
+      const next = (cur + 1) % count;
+      const after = (next + 1) % count;
+      const wasA = showARef.current;
+      // Reveal the back buffer (already decoded as `next`), restock the hidden one.
+      if (wasA) setIdxA(after);
+      else setIdxB(after);
+      showARef.current = !wasA;
+      setShowA(!wasA);
+      visibleRef.current = next;
+    }, ms);
+    return () => clearInterval(t);
+  }, [reduceMotion, frozen, count]);
+
+  if (reduceMotion || count < 2) {
+    return (
+      <Image
+        source={frames[0]}
+        style={{ width: drawSize, height: drawSize }}
+        resizeMode="contain"
+        {...androidImgProps}
+        accessibilityLabel={label}
+      />
+    );
+  }
+
+  return (
+    <View style={{ width: drawSize, height: drawSize }}>
+      <Image
+        source={frames[idxA] ?? frames[0]}
+        style={[
+          styles.buf,
+          { width: drawSize, height: drawSize, opacity: showA ? 1 : 0 },
+        ]}
+        resizeMode="contain"
+        {...androidImgProps}
+        accessibilityElementsHidden={!showA}
+        importantForAccessibility={showA ? 'yes' : 'no-hide-descendants'}
+      />
+      <Image
+        source={frames[idxB] ?? frames[0]}
+        style={[
+          styles.buf,
+          { width: drawSize, height: drawSize, opacity: showA ? 0 : 1 },
+        ]}
+        resizeMode="contain"
+        {...androidImgProps}
+        accessibilityElementsHidden={showA}
+        importantForAccessibility={showA ? 'no-hide-descendants' : 'yes'}
+        accessibilityLabel={label}
+      />
+    </View>
+  );
+}
+
 /**
  * Pal Squad actor — discrete 512px frames (~12 fps) with spring pop.
- * Per-frame Images avoid soft sheet crop/stretch sampling on Android.
+ * Dual-buffer Image flip avoids blank flashes between frames.
  * Still PNGs only for fixedPose (good_try) or reduce-motion.
  */
 export function PalSquadActor({
@@ -64,7 +170,6 @@ export function PalSquadActor({
         PAL_SQUAD_IMAGES.zoom.cheer!
       : null;
 
-  const [frame, setFrame] = useState(0);
   const scaleX = useSharedValue(embedded ? 1 : 0.35);
   const scaleY = useSharedValue(embedded ? 1 : 0.35);
   const rot = useSharedValue(0);
@@ -105,19 +210,6 @@ export function PalSquadActor({
     );
   }, [character, resolvedAction, reduceMotion, embedded]);
 
-  useEffect(() => {
-    setFrame(0);
-  }, [character, resolvedAction]);
-
-  useEffect(() => {
-    if (still || reduceMotion || frozen) return;
-    const ms = Math.round(1000 / SPRITE_FPS);
-    const t = setInterval(() => {
-      setFrame((f) => (f + 1) % SPRITE_FRAME_COUNT);
-    }, ms);
-    return () => clearInterval(t);
-  }, [still, reduceMotion, frozen, character, resolvedAction]);
-
   const animStyle = useAnimatedStyle(() => ({
     opacity: opacity.value,
     transform: [
@@ -127,11 +219,7 @@ export function PalSquadActor({
     ],
   }));
 
-  // Snap display size to physical pixels — avoids soft half-pixel scaling.
   const drawSize = PixelRatio.roundToNearestPixel(size);
-  const frameIndex = reduceMotion ? 0 : frame;
-  const androidScale =
-    Platform.OS === 'android' ? ({ resizeMethod: 'scale' as const }) : null;
 
   if (still) {
     return (
@@ -141,23 +229,21 @@ export function PalSquadActor({
           source={still}
           style={{ width: drawSize, height: drawSize }}
           resizeMode="contain"
-          {...androidScale}
+          {...androidImgProps}
         />
       </Animated.View>
     );
   }
 
-  const source = frames[frameIndex] ?? frames[0];
-
   return (
     <Animated.View style={[styles.wrap, { width: drawSize, height: drawSize }, animStyle]}>
       <View style={[styles.shadow, { width: drawSize * 0.55, bottom: drawSize * 0.04 }]} />
-      <Image
-        source={source}
-        style={{ width: drawSize, height: drawSize }}
-        resizeMode="contain"
-        {...androidScale}
-        accessibilityLabel={`${character} ${resolvedAction} sprite (${SPRITE_TILE}px frame ${frameIndex + 1})`}
+      <DualBufferLoop
+        frames={frames}
+        drawSize={drawSize}
+        frozen={frozen}
+        reduceMotion={reduceMotion}
+        label={`${character} ${resolvedAction} sprite (${SPRITE_TILE}px)`}
       />
     </Animated.View>
   );
@@ -167,6 +253,11 @@ const styles = StyleSheet.create({
   wrap: {
     alignItems: 'center',
     justifyContent: 'flex-end',
+  },
+  buf: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
   },
   shadow: {
     position: 'absolute',
