@@ -1,5 +1,5 @@
 /**
- * Pal Squad cast — still PNGs (stamps/HUD) + discrete 512px sprite frames (juice).
+ * Pal Squad cast — still PNGs (stamps/HUD) + 512px sprite sheets (juice).
  * FX remain abstract Lottie (offline). Noto fire kept for EdgeFire only.
  */
 
@@ -24,7 +24,7 @@ export {
   pickSpriteAction,
 } from './castMeta';
 
-export { PAL_SPRITE_FRAMES, allSpriteFrameModules } from './spriteFrames';
+export { PAL_SPRITE_SHEETS, allSpriteSheetModules } from './spriteSheets';
 
 import type { CharacterId, PoseId, FxId } from './castMeta';
 

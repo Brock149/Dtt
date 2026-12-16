@@ -8,13 +8,13 @@ import {
   PAL_SQUAD_IMAGES,
   SQUAD,
   ZOOM_FACE,
-  allSpriteFrameModules,
+  allSpriteSheetModules,
 } from '../assets/rewards/cast';
 
 let warmed = false;
 
 function moduleIds(): number[] {
-  const modules: number[] = [ZOOM_FACE, ...allSpriteFrameModules()];
+  const modules: number[] = [ZOOM_FACE, ...allSpriteSheetModules()];
   for (const id of SQUAD) {
     const poses = PAL_SQUAD_IMAGES[id];
     for (const key of Object.keys(poses) as (keyof typeof poses)[]) {
