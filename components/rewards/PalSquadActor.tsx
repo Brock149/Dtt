@@ -16,8 +16,8 @@ import {
   PAL_SQUAD_IMAGES,
   PAL_SPRITE_FRAMES,
   SPRITE_FPS,
-  SPRITE_FRAME_COUNT,
   SPRITE_TILE,
+  hasBakedShadow,
   type CharacterId,
   type PoseId,
   type SpriteActionId,
@@ -48,9 +48,10 @@ const androidImgProps =
     : null;
 
 /**
- * Fixed-source frame bank: all 20 Images mount once with stable `require()`
+ * Fixed-source frame bank: every frame Image mounts once with stable `require()`
  * sources. Only opacity flips — no remount, no source swap, no per-frame
  * native load callbacks. Sharpness matches build 31 discrete frames.
+ * Frames play in list order at SPRITE_FPS and loop; banks may have any length.
  */
 function FixedSourceFrameBank({
   frames,
@@ -92,9 +93,9 @@ function FixedSourceFrameBank({
       return;
     }
     progress.value = 0;
-    const durationMs = Math.round((SPRITE_FRAME_COUNT / SPRITE_FPS) * 1000);
+    const durationMs = Math.round((count / SPRITE_FPS) * 1000);
     progress.value = withRepeat(
-      withTiming(SPRITE_FRAME_COUNT, {
+      withTiming(count, {
         duration: durationMs,
         easing: Easing.linear,
       }),
@@ -104,7 +105,7 @@ function FixedSourceFrameBank({
   }, [reduceMotion, frozen, count, progress, frames]);
 
   useAnimatedReaction(
-    () => Math.floor(progress.value) % SPRITE_FRAME_COUNT,
+    () => Math.floor(progress.value) % Math.max(1, count),
     (current, previous) => {
       if (current !== previous) {
         runOnJS(setFrame)(current);
@@ -113,7 +114,7 @@ function FixedSourceFrameBank({
     [count]
   );
 
-  const visible = reduceMotion ? 0 : frame;
+  const visible = reduceMotion || count === 0 ? 0 : frame % count;
 
   return (
     <View style={{ width: drawSize, height: drawSize }} accessibilityLabel={label}>
@@ -233,7 +234,9 @@ export function PalSquadActor({
 
   return (
     <Animated.View style={[styles.wrap, { width: drawSize, height: drawSize }, animStyle]}>
-      <View style={[styles.shadow, { width: drawSize * 0.55, bottom: drawSize * 0.04 }]} />
+      {!hasBakedShadow(character, resolvedAction) && (
+        <View style={[styles.shadow, { width: drawSize * 0.55, bottom: drawSize * 0.04 }]} />
+      )}
       <FixedSourceFrameBank
         frames={frames}
         drawSize={drawSize}

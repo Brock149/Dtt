@@ -12,7 +12,7 @@ export type PoseId =
   | 'celebration'
   | 'good_try';
 
-/** Looping sprite actions (20×512 sheet tiles, seamless 20→1). */
+/** Looping sprite actions (512px frames, last frame flows back into the first). */
 export type SpriteActionId =
   | 'cheer-jump'
   | 'dance'
@@ -56,9 +56,17 @@ export const SPRITE_ACTIONS: readonly SpriteActionId[] = [
 
 /** Native tile size on in-app sheets (512 source, no soft downscale). */
 export const SPRITE_TILE = 512;
+/** Length of the original AI banks. Playback uses each bank's own frame list length. */
 export const SPRITE_FRAME_COUNT = 20;
 /** ~12 fps — seamless loop. */
 export const SPRITE_FPS = 12;
+
+/** Banks whose frames already include a ground shadow (actor skips its own). */
+const BAKED_SHADOW_BANKS: ReadonlySet<string> = new Set(['zoom/cheer-jump']);
+
+export function hasBakedShadow(character: CharacterId, action: SpriteActionId): boolean {
+  return BAKED_SHADOW_BANKS.has(`${character}/${action}`);
+}
 
 export const WORD_POOL = [
   'AWESOME!',

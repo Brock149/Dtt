@@ -18,6 +18,8 @@ CHARS = ["zoom", "pop", "gigi", "boba", "wiggle"]
 ACTIONS = ["cheer-jump", "dance", "clap", "spin-wave", "bounce-wiggle"]
 TILE = 512
 N = 20
+# Banks built by their own generator (own folder, own frame count); listed, never re-staged.
+OVERRIDES = {("zoom", "cheer-jump"): "zoom/jump-joy"}  # scripts/gen-zoom-jump-joy.py
 
 
 def enc(src: Path, out: Path) -> int:
@@ -65,9 +67,10 @@ def main() -> None:
     for c in CHARS:
         lines.append(f"  {c}: {{")
         for a in ACTIONS:
+            folder = OVERRIDES.get((c, a), f"{c}/{a}")
             reqs = [
-                f"      require('./pal-squad-sprites/{c}/{a}/{i:02d}.webp')"
-                for i in range(1, N + 1)
+                f"      require('./pal-squad-sprites/{folder}/{p.name}')"
+                for p in sorted((DST / folder).glob("*.webp"))
             ]
             lines.append(f"    '{a}': [")
             lines.append(",\n".join(reqs))

@@ -11,7 +11,7 @@ export const PAL_SPRITE_FRAMES: Record<
   Record<SpriteActionId, FrameMod[]>
 > = {
   zoom: {
-    // ZOOM celebration = jump-joy fist-pump hop bank (white eyes + oval shadow).
+    // ZOOM celebration = jump-joy Y-arm hop bank (white sclera + oval shadow).
     'cheer-jump': [
       require('./pal-squad-sprites/zoom/jump-joy/01.webp'),
       require('./pal-squad-sprites/zoom/jump-joy/02.webp'),

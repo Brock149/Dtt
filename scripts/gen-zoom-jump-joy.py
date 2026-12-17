@@ -1,461 +1,460 @@
 """
-Build ZOOM jump-joy 20-frame WebP bank.
+Build the ZOOM jump-joy frame bank: stand -> crouch (hands near belly) -> Y-arm
+jump (feet off ground) -> land smile.
 
-Hard rule: one key pose per frame (no alpha-morph ghosting).
-Identity: original zoom-ref + cleaned AI keys that already have white sclera.
+Key poses live in scripts/art-src/zoom-jump-joy/*.jpg. Each is a discrete full-body
+ZOOM still from the Pal Squad character bible (cast description + face locks:
+opaque white sclera, pink blush, pink tongue). NOT one-ref + motion-GIF.
+
+The script:
+  1. cuts each key off the white background with a flood fill from the image border
+     that stops at ZOOM's dark outline, so eye whites, shine dots, pink cheeks and the
+     tongue can never be keyed out;
+  2. strips any AI-baked ground shadow so we can re-bake a stable oval on the tile;
+  3. scales every key so the eye spacing is identical (no face pop between frames);
+  4. places keys on a 512 tile following FRAMES (jump height + lower-body squash that
+     leaves the face untouched);
+  5. bakes an oval ground shadow that shrinks and fades while ZOOM is in the air;
+  6. rewrites the zoom 'cheer-jump' list in assets/rewards/spriteFrames.ts.
+
+Usage:
+  python scripts/gen-zoom-jump-joy.py                 # write frames + frame list
+  python scripts/gen-zoom-jump-joy.py --preview DIR   # also write GIFs/stills to DIR
 """
 from __future__ import annotations
 
+import argparse
+import hashlib
+import re
+from collections import deque
 from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = Path(__file__).resolve().parents[1]
+KEY_DIR = ROOT / "scripts" / "art-src" / "zoom-jump-joy"
 OUT = ROOT / "assets" / "rewards" / "pal-squad-sprites" / "zoom" / "jump-joy"
-SAMPLE = Path(
-    r"C:\Users\broco\AppData\Local\Cursor\AgentStores\cursor_agent_stores"
-    r"\bc-ac88eaab-f6bd-4f7a-811a-1b5500b42f9e\files\media\zoom-jump-joy-samples"
-)
-ART = Path(
-    r"C:\Users\broco\AppData\Local\Cursor\AgentStores\cursor_agent_stores"
-    r"\bc-64df0cb4-e6f4-527c-9c62-4ba3197ce0ad\files\artifacts\assets"
-)
-REF = Path(
-    r"C:\Users\broco\AppData\Local\Cursor\AgentStores\cursor_agent_stores"
-    r"\bc-ac88eaab-f6bd-4f7a-811a-1b5500b42f9e\files\media\zoom-jump-ref\zoom-ref.webp"
-)
+FRAMES_TS = ROOT / "assets" / "rewards" / "spriteFrames.ts"
 
 TILE = 512
-N = 20
-MARGIN = 22
+EYE_DIST = 72.0  # px between eye centers on the 512 tile (small enough for Y-arm apex)
+CENTER_X = 256.0
+GROUND_Y = 485.0  # feet bottom when standing
+TOP_MARGIN = 3
+MIN_AIR = 2  # airborne frames keep at least this gap between feet and ground
+
+# Character-bible prompts used to regenerate any key (face locks always):
+# solid opaque WHITE sclera, pink blush, pink tongue, golden bipedal Zoom puppy.
+KEY_PROMPTS = {
+    "stand": "neutral stand, arms relaxed at sides, feet flat, front view",
+    "crouch-mid": "half crouch, hands pulling in toward belly, feet flat",
+    "crouch": "deep crouch load, knees bent, hands near belly, feet flat",
+    "launch": "push-off into jump, arms rising toward Y, toes leaving floor",
+    "rise": "rising mid-air, arms in Y, feet off ground, oval shadow below",
+    "air-y": "apex jump-for-joy, big Y arms overhead, feet off ground, oval shadow",
+    "fall": "falling from jump, Y arms slightly lower, feet still off ground",
+    "land-squash": "land squash, deep knee bend, feet flat, body low",
+    "land-smile": "land recover smile, feet flat, arms out to sides happy",
+}
+
+# (key, eye lift above the standing eye line in px or None = feet on the ground,
+#  lower-body vertical squash/stretch). ~20 frames @ SPRITE_FPS, looping.
+# Beat: neutral → crouch belly → explode Y + clear air → land smile.
+FRAMES: list[tuple[str, float | None, float]] = [
+    ("stand", None, 1.00),
+    ("stand", None, 0.99),
+    ("crouch-mid", None, 1.00),
+    ("crouch", None, 1.00),
+    ("crouch", None, 0.94),
+    ("launch", 22, 1.00),
+    ("rise", 55, 1.00),
+    ("air-y", 95, 1.00),
+    ("air-y", 110, 1.00),
+    ("air-y", 105, 1.00),
+    ("air-y", 88, 1.00),
+    ("fall", 60, 1.00),
+    ("fall", 32, 1.02),
+    ("land-squash", None, 0.92),
+    ("land-squash", None, 0.96),
+    ("land-smile", None, 1.00),
+    ("land-smile", None, 1.02),
+    ("stand", None, 1.03),
+    ("stand", None, 1.00),
+    ("stand", None, 0.985),
+]
 
 
-def key_pink_bg(img: Image.Image) -> Image.Image:
-    arr = np.array(img.convert("RGBA"), dtype=np.uint8)
-    r = arr[:, :, 0].astype(np.int16)
-    g = arr[:, :, 1].astype(np.int16)
-    b = arr[:, :, 2].astype(np.int16)
-    pink = (r > 150) & (b > 60) & (g < 185) & (r > g + 30) & (r - b > 25)
-    mask = pink.copy()
-    mask[1:, :] |= pink[:-1, :]
-    mask[:-1, :] |= pink[1:, :]
-    mask[:, 1:] |= pink[:, :-1]
-    mask[:, :-1] |= pink[:, 1:]
-    arr[mask, 3] = 0
-    return Image.fromarray(arr, "RGBA")
+# ---------------------------------------------------------------- matting
 
 
-def content_bbox(img: Image.Image, thresh: int = 12) -> tuple[int, int, int, int]:
-    arr = np.array(img)
-    a = arr[:, :, 3]
-    ys, xs = np.where(a > thresh)
-    if len(xs) == 0:
-        return 0, 0, img.size[0] - 1, img.size[1] - 1
-    return int(xs.min()), int(ys.min()), int(xs.max()), int(ys.max())
+def _flood_from_border(mask: np.ndarray) -> np.ndarray:
+    h, w = mask.shape
+    out = np.zeros((h, w), bool)
+    q: deque[tuple[int, int]] = deque()
+    for x in range(w):
+        for y in (0, h - 1):
+            if mask[y, x] and not out[y, x]:
+                out[y, x] = True
+                q.append((y, x))
+    for y in range(h):
+        for x in (0, w - 1):
+            if mask[y, x] and not out[y, x]:
+                out[y, x] = True
+                q.append((y, x))
+    while q:
+        y, x = q.popleft()
+        for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            ny, nx = y + dy, x + dx
+            if 0 <= ny < h and 0 <= nx < w and mask[ny, nx] and not out[ny, nx]:
+                out[ny, nx] = True
+                q.append((ny, nx))
+    return out
+
+
+def _label(mask: np.ndarray) -> tuple[np.ndarray, int]:
+    h, w = mask.shape
+    lab = np.zeros((h, w), np.int32)
+    n = 0
+    for y, x in zip(*np.where(mask)):
+        if lab[y, x]:
+            continue
+        n += 1
+        lab[y, x] = n
+        q = deque([(y, x)])
+        while q:
+            cy, cx = q.popleft()
+            for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                ny, nx = cy + dy, cx + dx
+                if 0 <= ny < h and 0 <= nx < w and mask[ny, nx] and not lab[ny, nx]:
+                    lab[ny, nx] = n
+                    q.append((ny, nx))
+    return lab, n
+
+
+def _dilate(m: np.ndarray, r: int) -> np.ndarray:
+    out = m.copy()
+    for _ in range(r):
+        g = out.copy()
+        g[1:, :] |= out[:-1, :]
+        g[:-1, :] |= out[1:, :]
+        g[:, 1:] |= out[:, :-1]
+        g[:, :-1] |= out[:, 1:]
+        out = g
+    return out
+
+
+def _fill_holes(comp: np.ndarray) -> np.ndarray:
+    ys, xs = np.where(comp)
+    y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
+    pad = np.pad(~comp[y0:y1, x0:x1], 1, constant_values=True)
+    outside = _flood_from_border(pad)[1:-1, 1:-1]
+    out = comp.copy()
+    out[y0:y1, x0:x1] |= ~outside
+    return out
+
+
+def _enclosed_gaps(rgb: np.ndarray, near_white: np.ndarray, bg: np.ndarray) -> np.ndarray:
+    """White pockets sealed off by limbs (background seen through a loop), not eyes/shines."""
+    lab, n = _label(near_white & ~bg)
+    gaps = np.zeros_like(bg)
+    s = rgb.sum(axis=2)
+    spread = rgb.max(axis=2) - rgb.min(axis=2)
+    pupil_like = (s < 170) & (spread < 50)
+    yellow = (rgb[:, :, 0] > 190) & (rgb[:, :, 1] > 140) & (rgb[:, :, 2] < 130)
+    for i in range(1, n + 1):
+        comp = lab == i
+        if comp.sum() < 40:
+            continue
+        around = _dilate(_fill_holes(comp), 12) & ~comp
+        if pupil_like[around].mean() > 0.10:
+            continue  # eye white next to its pupil, or a shine dot on a pupil / nose
+        if yellow[around].mean() > 0.12:
+            gaps |= comp
+    return gaps
+
+
+def matte_white(path: Path) -> Image.Image:
+    rgb = np.array(Image.open(path).convert("RGB")).astype(np.float32)
+    mn = rgb.min(axis=2)
+    mx = rgb.max(axis=2)
+    near_white = (mn > 222) & ((mx - mn) < 28)
+    bg = _flood_from_border(near_white)
+    bg |= _enclosed_gaps(rgb, near_white, bg)
+    band = _dilate(bg, 2) & ~bg
+    # Every color on ZOOM's silhouette edge (outline / fur) has low blue, white has 255.
+    soft = np.clip((255.0 - rgb[:, :, 2]) / 185.0, 0.0, 1.0)
+    alpha = np.where(bg, 0.0, 1.0)
+    alpha = np.where(band, soft, alpha)
+    a3 = alpha[..., None]
+    with np.errstate(divide="ignore", invalid="ignore"):
+        fg = np.clip((rgb - (1.0 - a3) * 255.0) / np.maximum(a3, 1e-3), 0, 255)
+    out_rgb = np.where(a3 > 0.999, rgb, fg)
+    rgba = np.dstack([out_rgb, alpha * 255.0]).clip(0, 255).astype(np.uint8)
+    return Image.fromarray(rgba, "RGBA")
 
 
 def strip_baked_shadow(img: Image.Image) -> Image.Image:
-    """Remove soft dark oval near bottom (re-bake later)."""
-    arr = np.array(img.convert("RGBA"))
-    h = arr.shape[0]
-    rgb = arr[:, :, :3].astype(np.int16)
+    """Remove soft gray oval shadows AI baked under feet so we can re-bake on the tile."""
+    arr = np.array(img).astype(np.float32)
+    rgb, a = arr[:, :, :3], arr[:, :, 3]
+    ys, xs = np.where(a > 8)
+    if len(ys) == 0:
+        return img
+    y0, y1 = int(ys.min()), int(ys.max())
+    band0 = y0 + int(0.62 * (y1 - y0))
+    band_rgb = rgb[band0:]
+    band_a = a[band0:]
+    mn = band_rgb.min(axis=2)
+    mx = band_rgb.max(axis=2)
+    r, g, b = band_rgb[:, :, 0], band_rgb[:, :, 1], band_rgb[:, :, 2]
+    gray = (band_a > 8) & ((mx - mn) < 28) & (mn > 40) & (mn < 210) & ((b + 8) >= r)
+    # Keep yellow fur / pink pads; only kill desaturated gray blobs.
+    yellowish = (r > 170) & (g > 130) & (r > b + 25)
+    pinkish = (r > 160) & (b > 120) & (g < 150)
+    kill = gray & ~yellowish & ~pinkish
+    # Also drop very soft semi-transparent gray fringe under the feet.
+    soft = (band_a > 0) & (band_a < 140) & ((mx - mn) < 35) & (mn < 200) & ~yellowish & ~pinkish
+    kill |= soft
+    a2 = a.copy()
+    a2[band0:][kill] = 0
+    out = arr.copy()
+    out[:, :, 3] = a2
+    return Image.fromarray(out.clip(0, 255).astype(np.uint8), "RGBA")
+
+
+# ---------------------------------------------------------------- measuring
+
+
+def find_eye_centers(img: Image.Image) -> tuple[tuple[float, float], tuple[float, float]]:
+    """Eyes = the two largest opaque white blobs (sclera) that have a dark pupil inside."""
+    arr = np.array(img).astype(np.int32)
     a = arr[:, :, 3]
-    yellowish = (rgb[:, :, 0] > 150) & (rgb[:, :, 1] > 110) & (rgb[:, :, 2] < 150)
-    yy = np.arange(h)[:, None]
-    lower = yy > int(h * 0.68)
-    soft = (
-        lower
-        & (a > 15)
-        & ~yellowish
-        & (rgb.max(axis=2) < 150)
-        & (np.abs(rgb[:, :, 0] - rgb[:, :, 1]) < 45)
-    )
-    arr[soft, 3] = 0
-    return Image.fromarray(arr, "RGBA")
-
-
-def fill_hollow_eyes_only(img: Image.Image) -> Image.Image:
-    """Fill transparent hollow eye disks on the original ref. Never invent eyes."""
-    arr = np.array(img.convert("RGBA"))
-    h, w = arr.shape[:2]
-    alpha = arr[:, :, 3]
-    bx0, by0, bx1, by1 = content_bbox(img)
-    # Skip if face already has plenty of white sclera
-    face = arr[by0 + int((by1 - by0) * 0.1) : by0 + int((by1 - by0) * 0.45), bx0:bx1]
-    if face.size:
-        white_n = int(
-            (
-                (face[:, :, 0] > 220)
-                & (face[:, :, 1] > 220)
-                & (face[:, :, 2] > 220)
-                & (face[:, :, 3] > 180)
-            ).sum()
-        )
-        if white_n >= 600:
-            return img
-
-    face_y0 = by0 + int((by1 - by0) * 0.10)
-    face_y1 = by0 + int((by1 - by0) * 0.45)
-    face_x0 = bx0 + int((bx1 - bx0) * 0.20)
-    face_x1 = bx0 + int((bx1 - bx0) * 0.80)
-    roi = np.zeros((h, w), dtype=bool)
-    roi[face_y0:face_y1, face_x0:face_x1] = True
-    hollow = roi & (alpha < 40)
-
-    from collections import deque
-
-    visited = np.zeros((h, w), dtype=bool)
-    comps: list[list[tuple[int, int]]] = []
-    ys, xs = np.where(hollow)
-    for yy, xx in zip(ys.tolist(), xs.tolist()):
-        if visited[yy, xx]:
+    rgb = arr[:, :, :3]
+    mn = rgb.min(axis=2)
+    mx = rgb.max(axis=2)
+    white = (a > 200) & (mn > 205) & ((mx - mn) < 40)
+    lab, n = _label(white)
+    found = []
+    for i in range(1, n + 1):
+        ys, xs = np.where(lab == i)
+        if len(ys) < 150:
             continue
-        q = deque([(yy, xx)])
-        visited[yy, xx] = True
-        cells: list[tuple[int, int]] = []
-        while q:
-            y, x = q.popleft()
-            cells.append((y, x))
-            for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0)):
-                ny, nx = y + dy, x + dx
-                if 0 <= ny < h and 0 <= nx < w and not visited[ny, nx] and hollow[ny, nx]:
-                    visited[ny, nx] = True
-                    q.append((ny, nx))
-        if 200 <= len(cells) <= 4500:
-            comps.append(cells)
-    comps = sorted(comps, key=len, reverse=True)[:2]
-    out = Image.fromarray(arr)
-    draw = ImageDraw.Draw(out)
-    for cells in comps:
-        cy = sum(c[0] for c in cells) / len(cells)
-        cx = sum(c[1] for c in cells) / len(cells)
-        ys_c = [c[0] for c in cells]
-        xs_c = [c[1] for c in cells]
-        r = max((max(xs_c) - min(xs_c)) / 2.0, (max(ys_c) - min(ys_c)) / 2.0) * 0.92
-        draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(255, 255, 255, 255))
-        pr = r * 0.42
-        px, py = cx, cy + r * 0.06
-        draw.ellipse([px - pr, py - pr, px + pr, py + pr], fill=(28, 24, 32, 255))
-        hr = pr * 0.28
-        hx, hy = px - pr * 0.28, py - pr * 0.32
-        draw.ellipse([hx - hr, hy - hr, hx + hr, hy + hr], fill=(255, 255, 255, 255))
-    return out
-
-
-def force_white_sclera_on_black_eyes(img: Image.Image) -> Image.Image:
-    """
-    If face has large black circular eyes (no white sclera), replace the two
-    largest dark face blobs with white sclera + pupil. Skip if white already.
-    """
-    arr = np.array(img.convert("RGBA"))
-    h, w = arr.shape[:2]
-    bx0, by0, bx1, by1 = content_bbox(img)
-    fy0 = by0 + int((by1 - by0) * 0.08)
-    fy1 = by0 + int((by1 - by0) * 0.46)
-    fx0 = bx0 + int((bx1 - bx0) * 0.18)
-    fx1 = bx0 + int((bx1 - bx0) * 0.82)
-    face = arr[fy0:fy1, fx0:fx1]
-    white_n = int(
-        (
-            (face[:, :, 0] > 220)
-            & (face[:, :, 1] > 220)
-            & (face[:, :, 2] > 220)
-            & (face[:, :, 3] > 180)
-        ).sum()
-    )
-    if white_n >= 900:
-        return img
-
-    roi = np.zeros((h, w), dtype=bool)
-    roi[fy0:fy1, fx0:fx1] = True
-    rgb_sum = arr[:, :, :3].astype(np.int32).sum(axis=2)
-    blackish = roi & (arr[:, :, 3] > 180) & (rgb_sum < 100)
-
-    from collections import deque
-
-    visited = np.zeros((h, w), dtype=bool)
-    comps: list[list[tuple[int, int]]] = []
-    ys, xs = np.where(blackish)
-    for yy, xx in zip(ys.tolist(), xs.tolist()):
-        if visited[yy, xx]:
+        x0, x1, y0, y1 = xs.min(), xs.max(), ys.min(), ys.max()
+        box = rgb[y0 : y1 + 1, x0 : x1 + 1].sum(axis=2) < 200
+        if box.mean() < 0.12:
             continue
-        q = deque([(yy, xx)])
-        visited[yy, xx] = True
-        cells: list[tuple[int, int]] = []
-        while q:
-            y, x = q.popleft()
-            cells.append((y, x))
-            for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0)):
-                ny, nx = y + dy, x + dx
-                if 0 <= ny < h and 0 <= nx < w and not visited[ny, nx] and blackish[ny, nx]:
-                    visited[ny, nx] = True
-                    q.append((ny, nx))
-        # Eye-sized only (avoid nose/mouth)
-        if 500 <= len(cells) <= 12000:
-            comps.append(cells)
-    comps = sorted(comps, key=len, reverse=True)[:2]
-    if len(comps) < 2:
-        return img
-    out = Image.fromarray(arr)
-    draw = ImageDraw.Draw(out)
-    for cells in comps:
-        cy = sum(c[0] for c in cells) / len(cells)
-        cx = sum(c[1] for c in cells) / len(cells)
-        ys_c = [c[0] for c in cells]
-        xs_c = [c[1] for c in cells]
-        r = max((max(xs_c) - min(xs_c)) / 2.0, (max(ys_c) - min(ys_c)) / 2.0) * 0.98
-        draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(255, 255, 255, 255))
-        pr = r * 0.48
-        px, py = cx, cy + r * 0.04
-        draw.ellipse([px - pr, py - pr, px + pr, py + pr], fill=(28, 24, 32, 255))
-        hr = pr * 0.26
-        hx, hy = px - pr * 0.28, py - pr * 0.30
-        draw.ellipse([hx - hr, hy - hr, hx + hr, hy + hr], fill=(255, 255, 255, 255))
-    return out
+        found.append((len(ys), (x0 + x1) / 2.0, (y0 + y1) / 2.0))
+    found.sort(reverse=True)
+    if len(found) < 2:
+        raise RuntimeError("could not find both eyes")
+    (_, ax, ay), (_, bx, by) = found[:2]
+    left, right = sorted([(ax, ay), (bx, by)])
+    return left, right
 
 
-def fit_to_tile(img: Image.Image, margin: int = MARGIN) -> Image.Image:
-    bx0, by0, bx1, by1 = content_bbox(img)
-    crop = img.crop((bx0, by0, bx1 + 1, by1 + 1))
-    cw, ch = crop.size
-    target = TILE - margin * 2
-    scale = min(target / cw, target / ch)
-    nw = max(1, int(round(cw * scale)))
-    nh = max(1, int(round(ch * scale)))
-    scaled = crop.resize((nw, nh), Image.Resampling.LANCZOS)
-    canvas = Image.new("RGBA", (TILE, TILE), (0, 0, 0, 0))
-    paste_x = (TILE - nw) // 2
-    paste_y = TILE - margin - nh
-    canvas.alpha_composite(scaled, (paste_x, paste_y))
-    return canvas
+def _alpha_bbox(img: Image.Image, thresh: int = 128) -> tuple[int, int, int, int]:
+    a = np.array(img)[:, :, 3]
+    ys, xs = np.where(a > thresh)
+    return int(xs.min()), int(ys.min()), int(xs.max()), int(ys.max())
 
 
-def squash_from_bbox(img: Image.Image, sx: float, sy: float) -> Image.Image:
-    w, h = img.size
-    bx0, by0, bx1, by1 = content_bbox(img)
-    cw, ch = bx1 - bx0 + 1, by1 - by0 + 1
-    crop = img.crop((bx0, by0, bx1 + 1, by1 + 1))
-    nw = max(1, int(round(cw * sx)))
-    nh = max(1, int(round(ch * sy)))
-    scaled = crop.resize((nw, nh), Image.Resampling.LANCZOS)
-    canvas = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    anchor_x = (bx0 + bx1) / 2.0
-    anchor_y = float(by1)
-    paste_x = int(round(anchor_x - nw / 2.0))
-    paste_y = int(round(anchor_y - nh))
-    canvas.alpha_composite(scaled, (paste_x, paste_y))
-    return canvas
+def _feet_center_x(img: Image.Image) -> float:
+    """Midpoint between the outer edges of both feet (lowest band of the silhouette)."""
+    a = np.array(img)[:, :, 3]
+    ys, xs = np.where(a > 128)
+    sel = ys > ys.max() - 0.25 * EYE_DIST
+    return (float(xs[sel].min()) + float(xs[sel].max())) / 2.0
 
 
-def place_with_lift(img: Image.Image, lift_px: int) -> Image.Image:
-    canvas = Image.new("RGBA", (TILE, TILE), (0, 0, 0, 0))
-    canvas.alpha_composite(img, (0, -int(lift_px)))
-    return canvas
+class Key:
+    def __init__(self, name: str) -> None:
+        self.name = name
+        big = strip_baked_shadow(matte_white(KEY_DIR / f"{name}.jpg"))
+        (lx, ly), (rx, ry) = find_eye_centers(big)
+        s = EYE_DIST / float(np.hypot(rx - lx, ry - ly))
+        size = (round(big.width * s), round(big.height * s))
+        self.img = big.convert("RGBa").resize(size, Image.Resampling.LANCZOS).convert("RGBA")
+        self.eye = ((lx + rx) / 2.0 * s, (ly + ry) / 2.0 * s)
+        self.tilt = float(np.degrees(np.arctan2(ry - ly, rx - lx)))
 
 
-def draw_shadow(
-    body: Image.Image,
-    *,
-    ground_y: float,
-    height_t: float,
-    crouch: float,
-) -> Image.Image:
-    bx0, _, bx1, _ = content_bbox(body)
-    cx = (bx0 + bx1) / 2.0
-    sw = Image.new("RGBA", (TILE, TILE), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(sw)
-    scale = (1.0 - 0.70 * height_t) * (1.0 + 0.16 * crouch)
-    alpha = int(130 * (1.0 - 0.62 * height_t) * (1.0 + 0.08 * crouch))
-    alpha = max(30, min(155, alpha))
-    ow = max(40.0, 168.0 * scale)
-    oh = max(11.0, 32.0 * scale)
-    box = [cx - ow / 2, ground_y - oh / 2, cx + ow / 2, ground_y + oh / 2]
-    draw.ellipse(box, fill=(0, 0, 0, alpha))
-    sw = sw.filter(ImageFilter.GaussianBlur(radius=3.0 + 4.0 * height_t))
-    out = Image.new("RGBA", (TILE, TILE), (0, 0, 0, 0))
-    out.alpha_composite(sw)
-    out.alpha_composite(body)
-    return out
+def squash_lower(key: Key, sy: float) -> tuple[Image.Image, tuple[float, float]]:
+    """Scale only the body below the mouth vertically, so the face is never distorted."""
+    img = key.img
+    if abs(sy - 1.0) < 1e-3:
+        return img, key.eye
+    split = int(round(key.eye[1] + 0.95 * EYE_DIST))
+    upper = img.crop((0, 0, img.width, split))
+    lower = img.crop((0, split, img.width, img.height))
+    new_h = max(1, round(lower.height * sy))
+    lower = lower.convert("RGBa").resize((img.width, new_h), Image.Resampling.LANCZOS)
+    out = Image.new("RGBA", (img.width, split + new_h), (0, 0, 0, 0))
+    out.paste(upper, (0, 0))
+    out.paste(lower.convert("RGBA"), (0, split))
+    return out, key.eye
 
 
-def prepare_ai(path: Path, *, force_eyes: bool = False) -> Image.Image:
-    img = key_pink_bg(Image.open(path))
-    img = strip_baked_shadow(img)
-    img = fit_to_tile(img)
-    if force_eyes:
-        img = force_white_sclera_on_black_eyes(img)
-        img = fit_to_tile(img)
+# ---------------------------------------------------------------- composing
+
+
+def draw_shadow(canvas: Image.Image, cx: float, height_px: float, crouch: bool) -> None:
+    t = min(1.0, max(0.0, height_px / 95.0))
+    w = 196.0 * (1.0 - 0.42 * t) * (1.06 if crouch else 1.0)
+    h = 30.0 * (1.0 - 0.30 * t)
+    alpha = int(round(78 * (1.0 - 0.55 * t)))
+    layer = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+    cy = GROUND_Y + 2.0
+    ImageDraw.Draw(layer).ellipse(
+        [cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2], fill=(40, 24, 10, alpha)
+    )
+    canvas.alpha_composite(layer.filter(ImageFilter.GaussianBlur(3.0 + 2.5 * t)))
+
+
+def compose(keys: dict[str, Key], stand_eye_y: float, shadow_x: float, spec) -> dict:
+    """Grounded frames plant the feet (no sliding); airborne frames center the head."""
+    name, lift, sy = spec
+    key = keys[name]
+    body, eye = squash_lower(key, sy)
+    bx0, by0, bx1, by1 = _alpha_bbox(body)
+    note = ""
+    if lift is None:
+        dx = CENTER_X - _feet_center_x(body)
+        dy = GROUND_Y - by1
     else:
-        # Only hollow fill if needed; do not invent eyes on blush
-        img = fill_hollow_eyes_only(img)
-    return img
-
-
-def prepare_ref(path: Path) -> Image.Image:
-    raw = Image.open(path).convert("RGBA")
-    if raw.size != (TILE, TILE):
-        raw = raw.resize((TILE, TILE), Image.Resampling.LANCZOS)
-    img = fill_hollow_eyes_only(raw)
-    return fit_to_tile(img)
-
-
-def pinkify_black_cheeks(img: Image.Image) -> Image.Image:
-    """Turn solid black cheek ovals into ZOOM pink blush (match ref)."""
-    arr = np.array(img.convert("RGBA"))
-    bx0, by0, bx1, by1 = content_bbox(img)
-    fy0 = by0 + int((by1 - by0) * 0.22)
-    fy1 = by0 + int((by1 - by0) * 0.55)
-    fx0 = bx0 + int((bx1 - bx0) * 0.08)
-    fx1 = bx0 + int((bx1 - bx0) * 0.92)
-    rgb = arr[:, :, :3].astype(np.int16)
-    a = arr[:, :, 3]
-    # Smallish dark blobs in cheek band (not pupils — pupils sit inside white)
-    # Only replace dark pixels that sit on yellow-adjacent cheek zones:
-    # dark AND near yellow fur (dilate yellow, intersect)
-    yellow = (rgb[:, :, 0] > 180) & (rgb[:, :, 1] > 140) & (rgb[:, :, 2] < 120) & (a > 180)
-    near = yellow.copy()
-    near[1:, :] |= yellow[:-1, :]
-    near[:-1, :] |= yellow[1:, :]
-    near[:, 1:] |= yellow[:, :-1]
-    near[:, :-1] |= yellow[:, 1:]
-    # expand more
-    near2 = near.copy()
-    near2[2:, :] |= near[:-2, :]
-    near2[:-2, :] |= near[2:, :]
-    near2[:, 2:] |= near[:, :-2]
-    near2[:, :-2] |= near[:, 2:]
-    cheek_band = np.zeros(a.shape, dtype=bool)
-    cheek_band[fy0:fy1, fx0:fx1] = True
-    dark = (rgb.sum(axis=2) < 140) & (a > 200) & cheek_band & near2
-    # Avoid pupils: pupils are surrounded by white, not yellow
-    white = (rgb[:, :, 0] > 220) & (rgb[:, :, 1] > 220) & (rgb[:, :, 2] > 220) & (a > 180)
-    near_white = white.copy()
-    near_white[1:, :] |= white[:-1, :]
-    near_white[:-1, :] |= white[1:, :]
-    near_white[:, 1:] |= white[:, :-1]
-    near_white[:, :-1] |= white[:, 1:]
-    blush = dark & ~near_white
-    arr[blush, 0] = 255
-    arr[blush, 1] = 140
-    arr[blush, 2] = 170
-    return Image.fromarray(arr, "RGBA")
-
-
-def load_keys() -> dict[str, Image.Image]:
-    # Grounded poses: original ZOOM ref (identity lock) — crouch/land via squash.
-    arms = prepare_ref(REF)
-    # Airborne fist / fall: AI keys, pinkify cheeks, slightly smaller fit for headroom
-    fist = prepare_ai(ART / "zoom-key-fist-peak-v2.jpg", force_eyes=False)
-    fist = pinkify_black_cheeks(fist)
-    # Extra shrink so peak lift keeps the raised fist on-canvas
-    fist = squash_from_bbox(fist, 0.82, 0.82)
-    fall = prepare_ai(ART / "zoom-key-fall-v2.jpg", force_eyes=False)
-    fall = pinkify_black_cheeks(fall)
-    fall = squash_from_bbox(fall, 0.84, 0.84)
-    return {
-        "stand": arms,
-        "crouch": arms,  # squash in timeline
-        "launch": arms,
-        "fist": fist,
-        "fall": fall,
-        "land": arms,
-    }
-
-
-def frame_plan(i: int) -> dict:
-    """
-    20 frames, hard key switch. Max lift keeps head on-canvas.
-    Beat: stand → crouch → launch → fist hang → fall → land → recover
-    """
-    table = [
-        # 1-2 stand
-        dict(key="stand", lift=0, sx=1.00, sy=1.00, ht=0.00, crouch=0.00),
-        dict(key="stand", lift=0, sx=1.03, sy=0.97, ht=0.00, crouch=0.15),
-        # 3-5 crouch deepen (same art, squash)
-        dict(key="crouch", lift=0, sx=1.08, sy=0.90, ht=0.00, crouch=0.50),
-        dict(key="crouch", lift=0, sx=1.14, sy=0.82, ht=0.00, crouch=0.85),
-        dict(key="crouch", lift=0, sx=1.16, sy=0.78, ht=0.00, crouch=1.00),
-        # 6-7 launch (arms-up stretch + leave ground)
-        dict(key="launch", lift=22, sx=0.97, sy=1.06, ht=0.28, crouch=0.30),
-        dict(key="launch", lift=42, sx=0.95, sy=1.08, ht=0.50, crouch=0.08),
-        # 8-12 fist pump peak hang (AI fist, pre-scaled for headroom)
-        dict(key="fist", lift=36, sx=1.00, sy=1.00, ht=0.68, crouch=0.00),
-        dict(key="fist", lift=48, sx=0.99, sy=1.01, ht=0.85, crouch=0.00),
-        dict(key="fist", lift=58, sx=0.98, sy=1.02, ht=1.00, crouch=0.00),
-        dict(key="fist", lift=62, sx=0.98, sy=1.02, ht=1.00, crouch=0.00),
-        dict(key="fist", lift=54, sx=0.98, sy=1.01, ht=0.95, crouch=0.00),
-        # 13-15 fall
-        dict(key="fall", lift=46, sx=0.99, sy=1.01, ht=0.80, crouch=0.00),
-        dict(key="fall", lift=32, sx=1.00, sy=1.00, ht=0.55, crouch=0.08),
-        dict(key="fall", lift=16, sx=1.02, sy=0.98, ht=0.30, crouch=0.20),
-        # 16-18 land squash
-        dict(key="land", lift=4, sx=1.10, sy=0.86, ht=0.08, crouch=0.75),
-        dict(key="land", lift=0, sx=1.15, sy=0.80, ht=0.00, crouch=0.95),
-        dict(key="land", lift=0, sx=1.07, sy=0.90, ht=0.00, crouch=0.45),
-        # 19-20 recover (20 matches 01 for seamless loop)
-        dict(key="stand", lift=0, sx=1.02, sy=0.98, ht=0.00, crouch=0.12),
-        dict(key="stand", lift=0, sx=1.00, sy=1.00, ht=0.00, crouch=0.00),
-    ]
-    return table[i]
-
-def compose(keys: dict[str, Image.Image], r: dict, ground_y: float) -> Image.Image:
-    body = keys[r["key"]]
-    body = squash_from_bbox(body, float(r["sx"]), float(r["sy"]))
-    if int(r["lift"]):
-        body = place_with_lift(body, int(r["lift"]))
-    return draw_shadow(
-        body,
-        ground_y=ground_y,
-        height_t=float(r["ht"]),
-        crouch=float(r["crouch"]),
+        dx = CENTER_X - eye[0]
+        dy = (stand_eye_y - lift) - eye[1]
+        if by0 + dy < TOP_MARGIN:
+            note = f"clamped down {TOP_MARGIN - (by0 + dy):.1f}px (tile top)"
+            dy = TOP_MARGIN - by0
+        if by1 + dy > GROUND_Y - MIN_AIR:
+            note = f"clamped up {(by1 + dy) - (GROUND_Y - MIN_AIR):.1f}px (feet)"
+            dy = GROUND_Y - MIN_AIR - by1
+    ox, oy = int(round(dx)), int(round(dy))
+    feet_y = by1 + oy
+    top_y = by0 + oy
+    height = max(0.0, GROUND_Y - feet_y)
+    canvas = Image.new("RGBA", (TILE, TILE), (0, 0, 0, 0))
+    draw_shadow(canvas, shadow_x, height, crouch=lift is None and name != "stand")
+    # Key images carry transparent margins that can hang off the tile; crop them away.
+    crop = body.crop((max(0, -ox), max(0, -oy), body.width, body.height))
+    canvas.alpha_composite(crop, (max(0, ox), max(0, oy)))
+    return dict(
+        img=canvas, top=top_y, feet=feet_y, left=bx0 + ox, right=bx1 + ox, air=height, note=note
     )
+
+
+# ---------------------------------------------------------------- outputs
+
+
+def write_frames(frames: list[Image.Image]) -> list[Path]:
+    OUT.mkdir(parents=True, exist_ok=True)
+    for old in OUT.glob("*.webp"):
+        old.unlink()
+    paths = []
+    for i, fr in enumerate(frames, 1):
+        p = OUT / f"{i:02d}.webp"
+        fr.save(p, format="WEBP", quality=95, method=6)
+        paths.append(p)
+    return paths
+
+
+def update_frame_list(count: int) -> None:
+    src = FRAMES_TS.read_text(encoding="utf-8")
+    zoom_at = src.index("  zoom: {")
+    start = src.index("'cheer-jump': [", zoom_at)
+    end = src.index("],", start)
+    reqs = ",\n".join(
+        f"      require('./pal-squad-sprites/zoom/jump-joy/{i:02d}.webp')"
+        for i in range(1, count + 1)
+    )
+    src = src[:start] + "'cheer-jump': [\n" + reqs + "\n    " + src[end:]
+    FRAMES_TS.write_text(src, encoding="utf-8")
+
+
+def _on_bg(fr: Image.Image, color: tuple[int, int, int]) -> Image.Image:
+    bg = Image.new("RGBA", fr.size, color + (255,))
+    bg.alpha_composite(fr)
+    return bg.convert("RGB")
+
+
+def write_gif(frames: list[Image.Image], path: Path, color: tuple[int, int, int], fps: int) -> None:
+    rgb = [_on_bg(f, color) for f in frames]
+    strip = Image.new("RGB", (TILE, TILE * len(rgb)))
+    for i, f in enumerate(rgb):
+        strip.paste(f, (0, i * TILE))
+    pal = strip.quantize(colors=255, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+    q = [f.quantize(palette=pal, dither=Image.Dither.NONE) for f in rgb]
+    q[0].save(
+        path,
+        save_all=True,
+        append_images=q[1:],
+        duration=round(1000 / fps),
+        loop=0,
+        disposal=1,
+        optimize=False,
+    )
+
+
+def write_contact(frames: list[Image.Image], path: Path, labels: list[str]) -> None:
+    cols, cell = 5, 256
+    rows = (len(frames) + cols - 1) // cols
+    sheet = Image.new("RGB", (cols * cell, rows * (cell + 20)), (247, 241, 232))
+    d = ImageDraw.Draw(sheet)
+    for i, fr in enumerate(frames):
+        x, y = (i % cols) * cell, (i // cols) * (cell + 20)
+        tile = _on_bg(fr, (255, 253, 249)).resize((cell, cell), Image.Resampling.LANCZOS)
+        sheet.paste(tile, (x, y + 20))
+        d.rectangle([x, y + 20, x + cell - 1, y + 20 + cell - 1], outline=(220, 210, 195))
+        d.text((x + 6, y + 4), labels[i], fill=(60, 50, 40))
+    sheet.save(path)
 
 
 def main() -> None:
-    OUT.mkdir(parents=True, exist_ok=True)
-    SAMPLE.mkdir(parents=True, exist_ok=True)
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--preview", type=Path, default=None)
+    ap.add_argument("--fps", type=int, default=12)
+    args = ap.parse_args()
 
-    print("Preparing keys…")
-    keys = load_keys()
-    for name, im in keys.items():
-        im.save(SAMPLE / f"key-{name}.webp", format="WEBP", quality=95, method=4)
-        print(f"  {name}: bbox={content_bbox(im)}")
+    names = sorted({spec[0] for spec in FRAMES})
+    keys = {n: Key(n) for n in names}
+    for n in names:
+        k = keys[n]
+        print(f"key {n:11s} eye=({k.eye[0]:.1f},{k.eye[1]:.1f}) tilt={k.tilt:+.1f}deg size={k.img.size}")
 
-    _, _, _, foot = content_bbox(keys["stand"])
-    ground_y = float(min(TILE - 12, foot + 6))
+    stand = keys["stand"]
+    _, _, _, sb = _alpha_bbox(stand.img)
+    stand_eye_y = GROUND_Y - (sb - stand.eye[1])
+    shadow_x = CENTER_X
 
-    sample_idx = {0, 3, 4, 6, 9, 10, 13, 16, 19}
-    hashes: dict[str, str] = {}
-    for i in range(N):
-        r = frame_plan(i)
-        frame = compose(keys, r, ground_y)
-        name = f"{i + 1:02d}.webp"
-        dest = OUT / name
-        frame.save(dest, format="WEBP", quality=95, method=4)
-        if i in sample_idx:
-            frame.save(SAMPLE / f"frame-{name}", format="WEBP", quality=95, method=4)
-        h = dest.read_bytes()
-        hashes[name] = str(len(h))
+    results = [compose(keys, stand_eye_y, shadow_x, spec) for spec in FRAMES]
+    for i, (spec, r) in enumerate(zip(FRAMES, results), 1):
         print(
-            f"{name} key={r['key']} lift={r['lift']} "
-            f"sx={r['sx']:.2f} sy={r['sy']:.2f} ht={r['ht']:.2f}"
+            f"{i:02d} {spec[0]:11s} lift={spec[1]!s:>5} sy={spec[2]:.3f} "
+            f"top={r['top']:4d} feet={r['feet']:4d} air={r['air']:5.1f} "
+            f"x={r['left']}..{r['right']} {r['note']}"
         )
+        if r["top"] < TOP_MARGIN or r["left"] < 2 or r["right"] > TILE - 3:
+            raise SystemExit(f"frame {i:02d} touches the tile edge")
+        if spec[1] is not None and r["air"] < 1:
+            raise SystemExit(f"frame {i:02d} is meant to be airborne but feet touch ground")
 
-    dbg = OUT / "_arms-down-debug.webp"
-    if dbg.exists():
-        dbg.unlink()
+    frames = [r["img"] for r in results]
+    paths = write_frames(frames)
+    digests = [hashlib.md5(p.read_bytes()).hexdigest() for p in paths]
+    print(f"wrote {len(paths)} frames -> {OUT} ({sum(p.stat().st_size for p in paths) / 1024:.0f} KB)")
+    print("unique frames:", len(set(digests)))
+    update_frame_list(len(paths))
+    print(f"updated zoom cheer-jump list in {FRAMES_TS.name} ({len(paths)} frames)")
 
-    # uniqueness check
-    import hashlib
-
-    seen: dict[str, list[str]] = {}
-    for p in sorted(OUT.glob("*.webp")):
-        digest = hashlib.md5(p.read_bytes()).hexdigest()
-        seen.setdefault(digest, []).append(p.name)
-    dups = {k: v for k, v in seen.items() if len(v) > 1}
-    print("dups:", dups if dups else "none")
-    print(f"Wrote {N} frames → {OUT}")
+    if args.preview:
+        prev = args.preview
+        prev.mkdir(parents=True, exist_ok=True)
+        labels = [f"{i:02d} {spec[0]}" for i, spec in enumerate(FRAMES, 1)]
+        write_gif(frames, prev / "jump-joy-preview.gif", (255, 253, 249), args.fps)
+        write_gif(frames, prev / "jump-joy-preview-teal.gif", (42, 157, 143), args.fps)
+        write_contact(frames, prev / "jump-joy-all-frames.png", labels)
+        print(f"preview -> {prev}")
 
 
 if __name__ == "__main__":

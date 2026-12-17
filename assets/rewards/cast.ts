@@ -23,6 +23,7 @@ export {
   SPRITE_FPS,
   WORD_POOL,
   pickSpriteAction,
+  hasBakedShadow,
 } from './castMeta';
 
 export { PAL_SPRITE_FRAMES, allSpriteFrameModules } from './spriteFrames';
