@@ -57,6 +57,7 @@ KEY_PROMPTS = {
     "air-y": "apex jump-for-joy, big Y arms overhead, knees ~90° tuck, feet off ground",
     "fall": "falling from jump, Y arms still high, feet still off ground",
     "fall-low-arms": "late fall: arms near horizontal (descending), legs mostly extended, toes nearly down",
+    "land-touch": "first plant mid: arms halfway between horizontal and belly, legs extended, toes just contacting",
     "land-mid": "land contact: legs full extension feet flat, arms below horizontal toward belly",
     "land-squash": "land squash, deep knee bend, feet flat, paws in front of chest",
 }
@@ -73,7 +74,8 @@ def playback_order(asset_count: int) -> list[int]:
 #  lower-body vertical squash/stretch). ~16 assets @ SPRITE_FPS; playback ends with
 # land bounce N, N-1, N (deep squash → recover → deep). Crouch unload frames removed.
 # Beat: takeoff (arms~horizontal) → rise → mid-leg tuck → Y apex → mid-leg untuck
-# → fall → late fall arms~horizontal → land-mid arms below horizontal → squash bounce.
+# → fall → late fall arms~horizontal → land-touch (arms mid-descent + first plant)
+# → land-mid arms below horizontal → squash bounce.
 # No crouch bank; no crouch-mid pink-pad hands; no trailing land-smile / T-pose pads.
 FRAMES: list[tuple[str, float | None, float]] = [
     ("takeoff-mid", None, 1.00),  # arms near horizontal; plant toes
@@ -89,6 +91,7 @@ FRAMES: list[tuple[str, float | None, float]] = [
     ("fall", 36, 1.02),
     ("fall", 16, 1.04),  # air→land in-between
     ("fall-low-arms", 7, 1.05),  # arms nearer horizontal before land
+    ("land-touch", None, 1.00),  # mid: arms halfway horizontal→belly; toes plant
     ("land-mid", None, 1.00),  # arms below horizontal; feet flat
     ("land-squash", None, 0.90),
     ("land-squash", None, 0.94),

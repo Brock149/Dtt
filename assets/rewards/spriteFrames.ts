@@ -345,7 +345,7 @@ export const PAL_SPRITE_FRAMES: Record<
   },
   boba: {
     // BOBA celebration = jump-joy Y-arm hop bank (crescent eyes + oval shadow).
-    // Playback: 1…14 takeoff→land-mid, then 16,15,16 land bounce.
+    // Playback: 1…15 takeoff→land-mid, then 17,16,17 land bounce.
     'cheer-jump': [
       require('./pal-squad-sprites/boba/jump-joy/01.webp'),
       require('./pal-squad-sprites/boba/jump-joy/02.webp'),
@@ -361,9 +361,10 @@ export const PAL_SPRITE_FRAMES: Record<
       require('./pal-squad-sprites/boba/jump-joy/12.webp'),
       require('./pal-squad-sprites/boba/jump-joy/13.webp'),
       require('./pal-squad-sprites/boba/jump-joy/14.webp'),
-      require('./pal-squad-sprites/boba/jump-joy/16.webp'),
       require('./pal-squad-sprites/boba/jump-joy/15.webp'),
-      require('./pal-squad-sprites/boba/jump-joy/16.webp')
+      require('./pal-squad-sprites/boba/jump-joy/17.webp'),
+      require('./pal-squad-sprites/boba/jump-joy/16.webp'),
+      require('./pal-squad-sprites/boba/jump-joy/17.webp')
     ],
     'dance': [
       require('./pal-squad-sprites/boba/dance/01.webp'),
