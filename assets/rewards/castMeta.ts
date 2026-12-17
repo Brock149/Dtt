@@ -65,6 +65,7 @@ export const SPRITE_FPS = 12;
 const BAKED_SHADOW_BANKS: ReadonlySet<string> = new Set([
   'zoom/cheer-jump',
   'pop/cheer-jump',
+  'gigi/cheer-jump',
 ]);
 
 export function hasBakedShadow(character: CharacterId, action: SpriteActionId): boolean {
