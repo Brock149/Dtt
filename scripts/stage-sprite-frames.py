@@ -19,7 +19,10 @@ ACTIONS = ["cheer-jump", "dance", "clap", "spin-wave", "bounce-wiggle"]
 TILE = 512
 N = 20
 # Banks built by their own generator (own folder, own frame count); listed, never re-staged.
-OVERRIDES = {("zoom", "cheer-jump"): "zoom/jump-joy"}  # scripts/gen-zoom-jump-joy.py
+OVERRIDES = {
+    ("zoom", "cheer-jump"): "zoom/jump-joy",  # scripts/gen-zoom-jump-joy.py
+    ("wiggle", "cheer-jump"): "wiggle/jump-joy",  # scripts/gen-wiggle-jump-joy.py
+}
 
 
 def enc(src: Path, out: Path) -> int:

@@ -67,6 +67,7 @@ const BAKED_SHADOW_BANKS: ReadonlySet<string> = new Set([
   'pop/cheer-jump',
   'gigi/cheer-jump',
   'boba/cheer-jump',
+  'wiggle/cheer-jump',
 ]);
 
 export function hasBakedShadow(character: CharacterId, action: SpriteActionId): boolean {
