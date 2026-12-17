@@ -15,7 +15,8 @@ The script:
   4. places keys on a 512 tile following FRAMES (jump height + lower-body squash that
      leaves the face untouched);
   5. bakes an oval ground shadow that shrinks and fades while ZOOM is in the air;
-  6. rewrites the zoom 'cheer-jump' list in assets/rewards/spriteFrames.ts.
+  6. rewrites the zoom 'cheer-jump' list in assets/rewards/spriteFrames.ts
+     using PLAYBACK_ORDER (1,2,3,2,1 bounce crouch settle, then 4…N).
 
 Usage:
   python scripts/gen-zoom-jump-joy.py                 # write frames + frame list
@@ -58,8 +59,16 @@ KEY_PROMPTS = {
     "land-smile": "land recover smile, feet flat, arms out to sides happy",
 }
 
+def playback_order(asset_count: int) -> list[int]:
+    """1-based asset indices: bounce crouch 1,2,3,2,1 then launch→land 4…N."""
+    if asset_count < 3:
+        return list(range(1, asset_count + 1))
+    return [1, 2, 3, 2, 1] + list(range(4, asset_count + 1))
+
+
 # (key, eye lift above the standing eye line in px or None = feet on the ground,
-#  lower-body vertical squash/stretch). ~15 frames @ SPRITE_FPS, looping.
+#  lower-body vertical squash/stretch). ~15 assets @ SPRITE_FPS; playback inserts
+# bounce settle via PLAYBACK_ORDER (reuse 01+02 after 03).
 # Beat: crouch load → explode Y + clear air → soft land squash (end on landing).
 # No crouch-mid pink-pad hands; no trailing land-smile / T-pose stand pads.
 FRAMES: list[tuple[str, float | None, float]] = [
@@ -360,11 +369,19 @@ def update_frame_list(count: int) -> None:
     zoom_at = src.index("  zoom: {")
     start = src.index("'cheer-jump': [", zoom_at)
     end = src.index("],", start)
-    reqs = ",\n".join(
-        f"      require('./pal-squad-sprites/zoom/jump-joy/{i:02d}.webp')"
-        for i in range(1, count + 1)
+    order = playback_order(count)
+    comment = (
+        "    // ZOOM celebration = jump-joy Y-arm hop bank (white sclera + oval shadow).\n"
+        "    // Playback: 1,2,3,2,1 bounce-crouch settle, then launch→land 4…15 (reuse assets).\n"
     )
-    src = src[:start] + "'cheer-jump': [\n" + reqs + "\n    " + src[end:]
+    # Keep comments immediately above cheer-jump if present; rewrite the array only.
+    reqs = ",\n".join(
+        f"      require('./pal-squad-sprites/zoom/jump-joy/{i:02d}.webp')" for i in order
+    )
+    # Prefer leaving existing comments; only inject when the previous line lacks Playback.
+    ahead = src[max(0, start - 220) : start]
+    prefix = "" if "Playback:" in ahead else comment
+    src = src[:start] + prefix + "'cheer-jump': [\n" + reqs + "\n    " + src[end:]
     FRAMES_TS.write_text(src, encoding="utf-8")
 
 
@@ -441,16 +458,21 @@ def main() -> None:
     print(f"wrote {len(paths)} frames -> {OUT} ({sum(p.stat().st_size for p in paths) / 1024:.0f} KB)")
     print("unique frames:", len(set(digests)))
     update_frame_list(len(paths))
-    print(f"updated zoom cheer-jump list in {FRAMES_TS.name} ({len(paths)} frames)")
+    order = playback_order(len(paths))
+    print(
+        f"updated zoom cheer-jump list in {FRAMES_TS.name} "
+        f"({len(paths)} assets → {len(order)} playback: {','.join(map(str, order))})"
+    )
 
     if args.preview:
         prev = args.preview
         prev.mkdir(parents=True, exist_ok=True)
-        labels = [f"{i:02d} {spec[0]}" for i, spec in enumerate(FRAMES, 1)]
-        write_gif(frames, prev / "jump-joy-preview.gif", (255, 253, 249), args.fps)
-        write_gif(frames, prev / "jump-joy-preview-teal.gif", (42, 157, 143), args.fps)
-        write_contact(frames, prev / "jump-joy-all-frames.png", labels)
-        print(f"preview -> {prev}")
+        play_frames = [frames[i - 1] for i in order]
+        play_labels = [f"{i:02d} {FRAMES[i - 1][0]}" for i in order]
+        write_gif(play_frames, prev / "jump-joy-preview.gif", (255, 253, 249), args.fps)
+        write_gif(play_frames, prev / "jump-joy-preview-teal.gif", (42, 157, 143), args.fps)
+        write_contact(play_frames, prev / "jump-joy-all-frames.png", play_labels)
+        print(f"preview -> {prev} (playback order)")
 
 
 if __name__ == "__main__":

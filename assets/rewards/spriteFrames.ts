@@ -12,10 +12,13 @@ export const PAL_SPRITE_FRAMES: Record<
 > = {
   zoom: {
     // ZOOM celebration = jump-joy Y-arm hop bank (white sclera + oval shadow).
+    // Playback: 1,2,3,2,1 bounce-crouch settle, then launch→land 4…15 (reuse assets).
     'cheer-jump': [
       require('./pal-squad-sprites/zoom/jump-joy/01.webp'),
       require('./pal-squad-sprites/zoom/jump-joy/02.webp'),
       require('./pal-squad-sprites/zoom/jump-joy/03.webp'),
+      require('./pal-squad-sprites/zoom/jump-joy/02.webp'),
+      require('./pal-squad-sprites/zoom/jump-joy/01.webp'),
       require('./pal-squad-sprites/zoom/jump-joy/04.webp'),
       require('./pal-squad-sprites/zoom/jump-joy/05.webp'),
       require('./pal-squad-sprites/zoom/jump-joy/06.webp'),
