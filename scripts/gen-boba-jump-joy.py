@@ -10,7 +10,7 @@ The script:
   1. cuts each key off the white background with a flood fill from the image border
      that stops at BOBA's dark outline (luminance soft fringe — lilac-safe);
   2. strips any AI-baked ground shadow so we can re-bake a stable oval on the tile;
-  3. scales every key so the eye spacing is identical (no face pop between frames);
+  3. scales every key so blush↔blush spacing is identical (same camera distance; no face pop);
   4. places keys on a 512 tile following FRAMES (jump height + lower-body squash);
   5. bakes an oval ground shadow that shrinks and fades while BOBA is in the air;
   6. rewrites the boba 'cheer-jump' list in assets/rewards/spriteFrames.ts
@@ -38,9 +38,9 @@ FRAMES_TS = ROOT / "assets" / "rewards" / "spriteFrames.ts"
 
 TILE = 512
 # Boba uses blush centers as face anchors (crescent eyes are thin arcs).
-# Scale locks blush→feet distance so raised Y-arms don't shrink the body core.
-EYE_DIST = 62.0  # px between blush centers on the 512 tile (face align only)
-EYE_TO_FEET = 175.0  # px from blush midline to feet on the 512 tile (scale lock)
+# Scale locks blush↔blush distance (same camera distance as ZOOM/POP/GIGI eye lock).
+# Match mid-air (air-y) face size so takeoff/land stills don't read as closer to camera.
+EYE_DIST = 80.0  # px between blush centers on the 512 tile (face / camera-distance lock)
 CENTER_X = 256.0
 GROUND_Y = 485.0  # feet bottom when standing
 TOP_MARGIN = 3
@@ -241,20 +241,34 @@ def strip_baked_shadow(img: Image.Image) -> Image.Image:
 
 
 def find_eye_centers(img: Image.Image) -> tuple[tuple[float, float], tuple[float, float]]:
-    """Face anchors = the two largest bright pink blush ovals (crescent eyes are thin arcs)."""
+    """Face anchors = the two bright pink cheek blush ovals (crescent eyes are thin arcs).
+
+    Rejects the open-mouth tongue (center, orange-leaning) which otherwise wins on size
+    and collapses blush↔blush distance on some mid-air keys.
+    """
     arr = np.array(img).astype(np.int32)
     a = arr[:, :, 3]
     rgb = arr[:, :, :3]
     r, g, b = rgb[:, :, 0], rgb[:, :, 1], rgb[:, :, 2]
-    # Coral/pink cheek blush — always present on BOBA.
-    pink = (a > 180) & (r > 175) & (g < 175) & (b > 80) & (r > g + 25) & (r >= b - 10)
+    # Magenta-leaning cheek blush (b > g); orange tongue fails this.
+    pink = (
+        (a > 180)
+        & (r > 175)
+        & (g < 175)
+        & (b > 80)
+        & (r > g + 25)
+        & (r >= b - 10)
+        & (b > g + 8)
+    )
     ys, xs = np.where(a > 200)
     if len(ys) == 0:
         raise RuntimeError("empty silhouette")
     y0, y1 = int(ys.min()), int(ys.max())
-    # Blush lives in the upper ~62% of the body bbox (below antennae).
+    xmid = (float(xs.min()) + float(xs.max())) / 2.0
+    sil_w = float(xs.max() - xs.min())
+    # Blush sits in the upper face band (below antennae, above mouth).
     pink[: int(y0 + 0.08 * (y1 - y0))] = False
-    pink[int(y0 + 0.62 * (y1 - y0)) :] = False
+    pink[int(y0 + 0.55 * (y1 - y0)) :] = False
     lab, n = _label(pink)
     found = []
     for i in range(1, n + 1):
@@ -264,11 +278,15 @@ def find_eye_centers(img: Image.Image) -> tuple[tuple[float, float], tuple[float
         x0, x1, yy0, yy1 = int(xs.min()), int(xs.max()), int(ys.min()), int(ys.max())
         bw, bh = x1 - x0 + 1, yy1 - yy0 + 1
         aspect = bw / max(bh, 1)
+        cx, cy = (x0 + x1) / 2.0, (yy0 + yy1) / 2.0
+        # Tongue / mouth sits near body center-x — skip those blobs.
+        if abs(cx - xmid) < 0.10 * sil_w:
+            continue
         if not (0.45 < aspect < 2.4):
             continue
         if not (60 < len(ys) < 25000):
             continue
-        found.append((len(ys), (x0 + x1) / 2.0, (yy0 + yy1) / 2.0))
+        found.append((len(ys), cx, cy))
     found.sort(reverse=True)
     if len(found) < 2:
         raise RuntimeError("could not find both blush anchors")
@@ -278,9 +296,10 @@ def find_eye_centers(img: Image.Image) -> tuple[tuple[float, float], tuple[float
             (_, ax, ay), (_, bx, by) = found[i], found[j]
             dx = abs(ax - bx)
             dy = abs(ay - by)
-            if dx < 30 or dy > 55:
+            # True cheeks are face-width apart; near blobs are tongue/freckle false pairs.
+            if dx < 80 or dy > 55:
                 continue
-            pair_score = found[i][0] + found[j][0] - dy * 20
+            pair_score = found[i][0] + found[j][0] + dx * 2 - dy * 20
             if best is None or pair_score > best[0]:
                 best = (pair_score, (ax, ay), (bx, by))
     if best is None:
@@ -310,9 +329,7 @@ class Key:
         self.name = name
         big = strip_baked_shadow(matte_white(KEY_DIR / f"{name}.jpg"))
         (lx, ly), (rx, ry) = find_eye_centers(big)
-        _, _, _, by1 = _alpha_bbox(big)
-        eye_y = (ly + ry) / 2.0
-        s = EYE_TO_FEET / max(1.0, float(by1 - eye_y))
+        s = EYE_DIST / float(np.hypot(rx - lx, ry - ly))
         size = (round(big.width * s), round(big.height * s))
         self.img = big.convert("RGBa").resize(size, Image.Resampling.LANCZOS).convert("RGBA")
         self.eye = ((lx + rx) / 2.0 * s, (ly + ry) / 2.0 * s)
@@ -476,10 +493,17 @@ def main() -> None:
         k = keys[n]
         print(f"key {n:11s} eye=({k.eye[0]:.1f},{k.eye[1]:.1f}) tilt={k.tilt:+.1f}deg size={k.img.size}")
 
-    stand = keys["stand"]
-    _, _, _, sb = _alpha_bbox(stand.img)
-    stand_eye_y = GROUND_Y - (sb - stand.eye[1])
+    # Standing eye line from mid-air body height (air-y), not the stand key.
+    # Face-scale lock keeps camera distance; chibi-closer stand/land stills must not
+    # pull stand_eye_y up or apex frames clamp into the floor.
+    ref = keys["air-y"]
+    _, _, _, rb = _alpha_bbox(ref.img)
+    stand_eye_y = GROUND_Y - (rb - ref.eye[1])
     shadow_x = CENTER_X
+    print(
+        f"stand_eye_y={stand_eye_y:.1f} (from air-y eye→feet={rb - ref.eye[1]:.1f}; "
+        f"blush_dist≈{ref.blush_dist:.1f})"
+    )
 
     results = [compose(keys, stand_eye_y, shadow_x, spec) for spec in FRAMES]
     for i, (spec, r) in enumerate(zip(FRAMES, results), 1):
