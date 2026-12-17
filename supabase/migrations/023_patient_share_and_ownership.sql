@@ -8,7 +8,27 @@
 -- Also: leave organization clears clinic_id on the adult AND their patients (mirrors join).
 --
 -- Apply in Supabase SQL Editor (or db push) on the live DTT project after 022.
--- Safe to re-run: create-or-replace / if-not-exists throughout.
+-- Correct project: Brock149's Project — ref ezuqimfzgrcmyphngezn
+--   (NOT SecondDatabase / trcackummmixzocenxvm — that DB has no DTT tables.)
+-- Kids/clients live in public.profiles with role = 'patient' (there is no
+-- public.patients or public.clients table).
+-- Safe to re-run: create-or-replace / if-not-exists / on conflict throughout.
+
+-- ============================================================
+-- 0. Preflight: wrong Supabase project fails fast with a clear message
+-- ============================================================
+do $$
+begin
+  if to_regclass('public.profiles') is null then
+    raise exception
+      'Migration 023 stopped: public.profiles is missing. You are on the wrong Supabase project. Open Brock149''s Project (ref ezuqimfzgrcmyphngezn), not SecondDatabase. DTT kids/clients are rows in public.profiles (role = patient).';
+  end if;
+  if to_regclass('public.clinics') is null then
+    raise exception
+      'Migration 023 stopped: public.clinics is missing. Open Brock149''s Project (ref ezuqimfzgrcmyphngezn).';
+  end if;
+end;
+$$;
 
 -- ============================================================
 -- 1. Share table: what one org may see for one child
@@ -868,7 +888,9 @@ begin
 end;
 $$;
 
--- Seed share rows for existing clinic-linked patients (default all)
+-- Seed share rows for existing clinic-linked patients (default all).
+-- Kids/clients are profiles.role = 'patient' (no public.patients table).
+-- Idempotent: safe if 023 was partially applied or re-run.
 insert into public.patient_org_shares (patient_id, clinic_id, share_scope)
 select p.id, p.clinic_id, 'all'
 from public.profiles p
