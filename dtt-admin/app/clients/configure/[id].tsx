@@ -16,12 +16,23 @@ import {
   DEFAULT_CLIENT_SETTINGS,
   ClientSettings,
   Dataset,
+  OrgParentOption,
   PatientOrgShare,
   Preset,
   ShareScope,
 } from '../../../stores/adminStore';
 import { useAuthStore } from '../../../stores/authStore';
 import { colors, spacing, radius, typography, shadow } from '../../../constants/theme';
+
+function presetGroupKey(preset: Preset): string {
+  if (preset.created_by_role === 'parent') return 'home';
+  return preset.clinic_id ?? `unnamed:${preset.clinic_name ?? 'org'}`;
+}
+
+function presetGroupLabel(preset: Preset): string {
+  if (preset.created_by_role === 'parent') return 'Home presets';
+  return preset.clinic_name?.trim() || 'Organization presets';
+}
 
 const SHARE_OPTIONS: { value: ShareScope; label: string; hint: string }[] = [
   {
@@ -287,17 +298,18 @@ export default function ConfigureScreen() {
     datasets,
     presets,
     loadingPresets,
-    clinic,
+    organizations,
     fetchDatasets,
     fetchPresets,
-    fetchClinic,
+    fetchMyOrganizations,
     createPreset,
     updatePreset,
     deletePreset,
     setActivePreset,
     fetchPatientOrgShares,
     setPatientOrgShare,
-    claimPatientOwnership,
+    grantPatientOwnership,
+    listOrgParentsForTransfer,
   } = useAdminStore();
 
   const isParent = profile?.role === 'parent';
@@ -305,24 +317,21 @@ export default function ConfigureScreen() {
 
   const client = clients.find((c) => c.id === id);
   const ownsClient = !!client && client.handler_id === profile?.id;
-  const canClaim =
-    isParent &&
-    !!client &&
-    !ownsClient &&
-    !!profile?.clinic_id &&
-    client.clinic_id === profile.clinic_id;
+  const canGrant = !isParent && !!client && ownsClient;
 
   const [mode,           setMode]           = useState<Mode>('list');
   const [editingPreset,  setEditingPreset]  = useState<Preset | null>(null);
   const [presetName,     setPresetName]     = useState('');
   const [settings,       setSettings]       = useState<ClientSettings>(DEFAULT_CLIENT_SETTINGS);
   const [saving,         setSaving]         = useState(false);
+  const [parentOptions,  setParentOptions]  = useState<OrgParentOption[]>([]);
+  const [selectedParentId, setSelectedParentId] = useState('');
+  const [granting,       setGranting]       = useState(false);
   const [switchingId,    setSwitchingId]    = useState<string | null>(null);
   const [deletingId,     setDeletingId]     = useState<string | null>(null);
   const [shares,         setShares]         = useState<PatientOrgShare[]>([]);
   const [shareReady,     setShareReady]     = useState(true);
   const [savingShare,    setSavingShare]    = useState(false);
-  const [claiming,       setClaiming]       = useState(false);
 
   useEffect(() => {
     if (client) navigation.setOptions({ title: client.name });
@@ -330,11 +339,11 @@ export default function ConfigureScreen() {
 
   const load = useCallback(async () => {
     if (!id || !profile?.id) return;
+    const orgs = await fetchMyOrganizations(profile.id);
     await Promise.all([
       fetchPresets(id),
       fetchDatasets(profile.id, profile.clinic_id),
     ]);
-    if (profile.clinic_id) fetchClinic(profile.clinic_id);
     if (isParent) {
       const { data, error } = await fetchPatientOrgShares(id);
       if (error && /could not find the function|schema cache/i.test(error)) {
@@ -345,63 +354,67 @@ export default function ConfigureScreen() {
         setShares(data);
       }
     }
-  }, [id, profile?.id, profile?.clinic_id, isParent]);
+    if (!isParent && ownsClient) {
+      const { data } = await listOrgParentsForTransfer(id);
+      setParentOptions(data);
+    }
+    void orgs;
+  }, [id, profile?.id, profile?.clinic_id, isParent, ownsClient]);
 
   useEffect(() => { load(); }, [load]);
 
-  const activeShareClinicId = client?.clinic_id ?? profile?.clinic_id ?? null;
-  const activeShare =
-    shares.find((s) => s.clinic_id === activeShareClinicId) ??
-    (activeShareClinicId && clinic?.id === activeShareClinicId
-      ? {
-          patient_id: id!,
-          clinic_id: activeShareClinicId,
-          share_scope: 'all' as ShareScope,
-          clinic_name: clinic.name,
-        }
-      : null);
+  const shareTargets = organizations.map((org) => {
+    const existing = shares.find((s) => s.clinic_id === org.id);
+    return {
+      clinic_id: org.id,
+      clinic_name: org.name,
+      share_scope: (existing?.share_scope ?? null) as ShareScope | null,
+    };
+  });
 
-  const onShareChange = async (scope: ShareScope) => {
-    if (!id || !activeShareClinicId || !ownsClient) return;
+  const onShareChange = async (clinicId: string, scope: ShareScope, clinicName?: string) => {
+    if (!id || !ownsClient) return;
     setSavingShare(true);
-    const { error } = await setPatientOrgShare(id, activeShareClinicId, scope);
+    const { error } = await setPatientOrgShare(id, clinicId, scope);
     setSavingShare(false);
     if (error) {
       Alert.alert('Could not save', error);
       return;
     }
     setShares((prev) => {
-      const rest = prev.filter((s) => s.clinic_id !== activeShareClinicId);
+      const rest = prev.filter((s) => s.clinic_id !== clinicId);
       return [
         ...rest,
         {
           patient_id: id,
-          clinic_id: activeShareClinicId,
+          clinic_id: clinicId,
           share_scope: scope,
-          clinic_name: clinic?.name ?? activeShare?.clinic_name,
+          clinic_name: clinicName,
         },
       ];
     });
   };
 
-  const onClaim = () => {
-    if (!canClaim || !id) return;
+  const onGrant = () => {
+    if (!canGrant || !id || !selectedParentId) return;
+    const parent = parentOptions.find((p) => p.id === selectedParentId);
     Alert.alert(
-      'Take ownership?',
-      `You will become the lasting home for ${client?.name ?? 'this child'}’s play history. The organization can still see what you allow under Sharing.`,
+      'Transfer ownership?',
+      `Move ${client?.name ?? 'this child'} to ${parent?.name ?? 'this parent'}? Play history stays. They become the lasting home account.`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
-          text: 'Take ownership',
+          text: 'Transfer',
           onPress: async () => {
-            setClaiming(true);
-            const { error } = await claimPatientOwnership(id);
-            setClaiming(false);
+            setGranting(true);
+            const { error } = await grantPatientOwnership(id, selectedParentId);
+            setGranting(false);
             if (error) {
-              Alert.alert('Could not take ownership', error);
+              Alert.alert('Could not transfer', error);
               return;
             }
-            Alert.alert('Done', 'You now own this child’s account history.');
+            Alert.alert('Done', `Ownership moved to ${parent?.name ?? 'the parent'}.`);
+            setSelectedParentId('');
             load();
           },
         },
@@ -488,7 +501,7 @@ export default function ConfigureScreen() {
             <Text style={styles.backLink}>← Back to Presets</Text>
           </TouchableOpacity>
           <Text style={styles.formTitle}>
-            {mode === 'create' ? `New ${isParent ? 'Home' : 'Clinic'} Preset` : `Edit: ${editingPreset?.name}`}
+            {mode === 'create' ? `New ${isParent ? 'Home' : 'Organization'} Preset` : `Edit: ${editingPreset?.name}`}
           </Text>
         </View>
 
@@ -538,7 +551,23 @@ export default function ConfigureScreen() {
     ownsAsClinic && role === 'parent' ? 'clinic' : role;
   const myPresets    = presets.filter((p) => filedRole(p.created_by_role) === myRole);
   const otherPresets = presets.filter((p) => filedRole(p.created_by_role) !== myRole);
-  const otherLabel   = isParent ? 'Clinic presets' : 'Home presets';
+  const groupedOther = (() => {
+    const map = new Map<string, { label: string; presets: Preset[] }>();
+    for (const preset of otherPresets) {
+      const key = presetGroupKey(preset);
+      const existing = map.get(key);
+      if (existing) existing.presets.push(preset);
+      else map.set(key, { label: presetGroupLabel(preset), presets: [preset] });
+    }
+    return [...map.values()];
+  })();
+  const mySectionTitle = isParent
+    ? 'Home presets'
+    : organizations.find((o) => o.is_primary)?.name
+      ? `${organizations.find((o) => o.is_primary)!.name} presets`
+      : organizations[0]?.name
+        ? `${organizations[0].name} presets`
+        : 'Organization presets';
 
   if (loadingPresets) {
     return (
@@ -552,72 +581,108 @@ export default function ConfigureScreen() {
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       <Text style={styles.screenHint}>
         {isParent
-          ? 'Home presets are the program you run at home. Clinic presets come from the organization. Play uses the one marked Active.'
-          : 'Clinic presets are this organization\'s program. Home presets belong to the parent. Play uses the one marked Active.'}
+          ? 'Home presets are yours. Each organization has its own section by name. New children stay home-only until you share them. Play uses the Active preset.'
+          : 'Your organization’s presets sit under its name. Home presets belong to the parent. Play uses the Active preset.'}
       </Text>
 
-      {canClaim && (
+      {canGrant && (
         <View style={styles.claimCard}>
-          <Text style={styles.claimTitle}>Take ownership</Text>
+          <Text style={styles.claimTitle}>Transfer ownership to a parent</Text>
           <Text style={styles.claimBody}>
-            The clinic added this child first. When you have a parent account, you should own their
-            history. Play history is kept.
+            Parents cannot claim a child themselves. When the parent has joined this organization,
+            transfer ownership here. Play history is kept.
           </Text>
-          <TouchableOpacity
-            style={[styles.claimBtn, claiming && styles.claimBtnOff]}
-            onPress={onClaim}
-            disabled={claiming}
-            activeOpacity={0.85}
-          >
-            {claiming ? (
-              <ActivityIndicator color={colors.white} />
-            ) : (
-              <Text style={styles.claimBtnText}>Take ownership</Text>
-            )}
-          </TouchableOpacity>
+          {parentOptions.length === 0 ? (
+            <Text style={styles.claimBody}>
+              No parent accounts in your organization yet. Ask them to join with the invite code
+              first.
+            </Text>
+          ) : (
+            <>
+              {parentOptions.map((p) => (
+                <TouchableOpacity
+                  key={p.id}
+                  style={[styles.shareOption, selectedParentId === p.id && styles.shareOptionOn]}
+                  onPress={() => setSelectedParentId(p.id)}
+                  activeOpacity={0.8}
+                >
+                  <View style={[styles.shareCheck, selectedParentId === p.id && styles.shareCheckOn]}>
+                    {selectedParentId === p.id ? <Text style={styles.shareCheckMark}>✓</Text> : null}
+                  </View>
+                  <Text style={styles.shareOptionLabel}>{p.name}</Text>
+                </TouchableOpacity>
+              ))}
+              <TouchableOpacity
+                style={[styles.claimBtn, (!selectedParentId || granting) && styles.claimBtnOff]}
+                onPress={onGrant}
+                disabled={!selectedParentId || granting}
+                activeOpacity={0.85}
+              >
+                {granting ? (
+                  <ActivityIndicator color={colors.white} />
+                ) : (
+                  <Text style={styles.claimBtnText}>Transfer ownership</Text>
+                )}
+              </TouchableOpacity>
+            </>
+          )}
         </View>
       )}
 
-      {isParent && ownsClient && activeShareClinicId && shareReady && (
+      {isParent && ownsClient && shareReady && (
         <View style={styles.shareCard}>
-          <Text style={styles.shareTitle}>Sharing with organization</Text>
+          <Text style={styles.shareTitle}>Sharing with organizations</Text>
           <Text style={styles.shareBody}>
-            You choose what {activeShare?.clinic_name ?? clinic?.name ?? 'this organization'} can
-            see. (One org at a time for now.)
+            This child starts home only. Join school, clinic, or tutor orgs, then choose what each
+            one can see. You can belong to more than one organization.
           </Text>
-          {SHARE_OPTIONS.map((opt) => {
-            const on = activeShare?.share_scope === opt.value;
-            return (
-              <TouchableOpacity
-                key={opt.value}
-                style={[styles.shareOption, on && styles.shareOptionOn]}
-                onPress={() => onShareChange(opt.value)}
-                disabled={savingShare}
-                activeOpacity={0.8}
-              >
-                <View style={[styles.shareCheck, on && styles.shareCheckOn]}>
-                  {on ? <Text style={styles.shareCheckMark}>✓</Text> : null}
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.shareOptionLabel}>{opt.label}</Text>
-                  <Text style={styles.shareOptionHint}>{opt.hint}</Text>
-                </View>
-              </TouchableOpacity>
-            );
-          })}
+          {shareTargets.length === 0 ? (
+            <Text style={styles.shareBody}>
+              You are not in an organization yet. Open Organization, join with an invite code, then
+              come back to share this child.
+            </Text>
+          ) : (
+            shareTargets.map((target) => (
+              <View key={target.clinic_id} style={{ marginBottom: spacing.md }}>
+                <Text style={styles.shareOptionLabel}>
+                  {target.clinic_name}
+                  {!target.share_scope ? ' · not shared yet' : ''}
+                </Text>
+                {SHARE_OPTIONS.map((opt) => {
+                  const on = target.share_scope === opt.value;
+                  return (
+                    <TouchableOpacity
+                      key={opt.value}
+                      style={[styles.shareOption, on && styles.shareOptionOn]}
+                      onPress={() => onShareChange(target.clinic_id, opt.value, target.clinic_name)}
+                      disabled={savingShare}
+                      activeOpacity={0.8}
+                    >
+                      <View style={[styles.shareCheck, on && styles.shareCheckOn]}>
+                        {on ? <Text style={styles.shareCheckMark}>✓</Text> : null}
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.shareOptionLabel}>{opt.label}</Text>
+                        <Text style={styles.shareOptionHint}>{opt.hint}</Text>
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            ))
+          )}
         </View>
       )}
 
       {isParent && ownsClient && !shareReady && (
         <Text style={styles.shareBody}>
-          Sharing controls need a one-time database update (migration 023). Ask Brock to run it,
+          Sharing controls need a database update (migrations 023 and 025). Ask Brock to run them,
           then refresh.
         </Text>
       )}
 
-      {/* My presets */}
       <View style={styles.groupHeader}>
-        <Text style={styles.groupTitle}>{isParent ? 'Home presets' : 'Clinic presets'}</Text>
+        <Text style={styles.groupTitle}>{mySectionTitle}</Text>
         <TouchableOpacity style={styles.newBtn} onPress={openCreate} activeOpacity={0.8}>
           <Text style={styles.newBtnText}>+ New</Text>
         </TouchableOpacity>
@@ -642,13 +707,12 @@ export default function ConfigureScreen() {
         ))
       )}
 
-      {/* Other side's presets */}
-      {otherPresets.length > 0 && (
-        <>
+      {groupedOther.map((group) => (
+        <View key={group.label}>
           <View style={[styles.groupHeader, { marginTop: spacing.lg }]}>
-            <Text style={styles.groupTitle}>{otherLabel}</Text>
+            <Text style={styles.groupTitle}>{group.label}</Text>
           </View>
-          {otherPresets.map((preset) => (
+          {group.presets.map((preset) => (
             <PresetCard
               key={preset.id}
               preset={preset}
@@ -657,8 +721,8 @@ export default function ConfigureScreen() {
               switching={switchingId === preset.id}
             />
           ))}
-        </>
-      )}
+        </View>
+      ))}
 
       <View style={{ height: spacing.xxl }} />
     </ScrollView>
