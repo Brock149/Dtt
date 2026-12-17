@@ -16,7 +16,7 @@ The script:
      leaves the face untouched);
   5. bakes an oval ground shadow that shrinks and fades while ZOOM is in the air;
   6. rewrites the zoom 'cheer-jump' list in assets/rewards/spriteFrames.ts
-     using PLAYBACK_ORDER (1,2,3,2,1 bounce crouch settle, then 4…N).
+     using PLAYBACK_ORDER (3,2,1 crouch unload, then 4…N — no bounce).
 
 Usage:
   python scripts/gen-zoom-jump-joy.py                 # write frames + frame list
@@ -60,16 +60,16 @@ KEY_PROMPTS = {
 }
 
 def playback_order(asset_count: int) -> list[int]:
-    """1-based asset indices: bounce crouch 1,2,3,2,1 then launch→land 4…N."""
+    """1-based asset indices: crouch unload 3,2,1 then launch→land 4…N (no bounce)."""
     if asset_count < 3:
         return list(range(1, asset_count + 1))
-    return [1, 2, 3, 2, 1] + list(range(4, asset_count + 1))
+    return [3, 2, 1] + list(range(4, asset_count + 1))
 
 
 # (key, eye lift above the standing eye line in px or None = feet on the ground,
-#  lower-body vertical squash/stretch). ~15 assets @ SPRITE_FPS; playback inserts
-# bounce settle via PLAYBACK_ORDER (reuse 01+02 after 03).
-# Beat: crouch load → explode Y + clear air → soft land squash (end on landing).
+#  lower-body vertical squash/stretch). ~15 assets @ SPRITE_FPS; playback reorders
+# crouch as 3,2,1 then launch→land 4…N (no bounce reuse of 01+02).
+# Beat: crouch unload → explode Y + clear air → soft land squash (end on landing).
 # No crouch-mid pink-pad hands; no trailing land-smile / T-pose stand pads.
 FRAMES: list[tuple[str, float | None, float]] = [
     ("crouch", None, 1.00),
@@ -372,7 +372,7 @@ def update_frame_list(count: int) -> None:
     order = playback_order(count)
     comment = (
         "    // ZOOM celebration = jump-joy Y-arm hop bank (white sclera + oval shadow).\n"
-        "    // Playback: 1,2,3,2,1 bounce-crouch settle, then launch→land 4…15 (reuse assets).\n"
+        "    // Playback: 3,2,1 crouch unload, then launch→land 4…15 (no bounce).\n"
     )
     # Keep comments immediately above cheer-jump if present; rewrite the array only.
     reqs = ",\n".join(
