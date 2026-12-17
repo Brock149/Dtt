@@ -1,6 +1,6 @@
 """
-Build the ZOOM jump-joy frame bank: stand -> crouch (hands near belly) -> Y-arm
-jump (feet off ground) -> land smile.
+Build the ZOOM jump-joy frame bank: crouch (hands near belly) -> Y-arm jump
+(feet off ground) -> land squash. Jump-only loop; no trailing stand / T-pose pads.
 
 Key poses live in scripts/art-src/zoom-jump-joy/*.jpg. Each is a discrete full-body
 ZOOM still from the Pal Squad character bible (cast description + face locks:
@@ -59,9 +59,9 @@ KEY_PROMPTS = {
 }
 
 # (key, eye lift above the standing eye line in px or None = feet on the ground,
-#  lower-body vertical squash/stretch). ~20 frames @ SPRITE_FPS, looping.
-# Beat: crouch load → explode Y + clear air → soft land → smile (no flat stand holds).
-# Flat stand pads at start/end were cut; landing adds a low-air bridge before squash.
+#  lower-body vertical squash/stretch). ~17 frames @ SPRITE_FPS, looping.
+# Beat: crouch load → explode Y + clear air → soft land squash (end on landing).
+# No trailing land-smile / T-pose stand pads after the squash.
 FRAMES: list[tuple[str, float | None, float]] = [
     ("crouch-mid", None, 1.00),
     ("crouch-mid", None, 0.97),
@@ -80,9 +80,6 @@ FRAMES: list[tuple[str, float | None, float]] = [
     ("fall", 7, 1.05),  # toes nearly down before squash
     ("land-squash", None, 0.90),
     ("land-squash", None, 0.94),
-    ("land-smile", None, 0.98),
-    ("land-smile", None, 1.00),
-    ("land-smile", None, 1.02),
 ]
 
 
