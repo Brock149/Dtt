@@ -60,13 +60,14 @@ KEY_PROMPTS = {
 
 # (key, eye lift above the standing eye line in px or None = feet on the ground,
 #  lower-body vertical squash/stretch). ~20 frames @ SPRITE_FPS, looping.
-# Beat: neutral → crouch belly → explode Y + clear air → land smile.
+# Beat: crouch load → explode Y + clear air → soft land → smile (no flat stand holds).
+# Flat stand pads at start/end were cut; landing adds a low-air bridge before squash.
 FRAMES: list[tuple[str, float | None, float]] = [
-    ("stand", None, 1.00),
-    ("stand", None, 0.99),
     ("crouch-mid", None, 1.00),
+    ("crouch-mid", None, 0.97),
     ("crouch", None, 1.00),
-    ("crouch", None, 0.94),
+    ("crouch", None, 0.96),
+    ("crouch", None, 0.92),
     ("launch", 22, 1.00),
     ("rise", 55, 1.00),
     ("air-y", 95, 1.00),
@@ -74,14 +75,14 @@ FRAMES: list[tuple[str, float | None, float]] = [
     ("air-y", 105, 1.00),
     ("air-y", 88, 1.00),
     ("fall", 60, 1.00),
-    ("fall", 32, 1.02),
-    ("land-squash", None, 0.92),
-    ("land-squash", None, 0.96),
+    ("fall", 36, 1.02),
+    ("fall", 16, 1.04),  # air→land in-between (was hard-cut fully-air → squat)
+    ("fall", 7, 1.05),  # toes nearly down before squash
+    ("land-squash", None, 0.90),
+    ("land-squash", None, 0.94),
+    ("land-smile", None, 0.98),
     ("land-smile", None, 1.00),
     ("land-smile", None, 1.02),
-    ("stand", None, 1.03),
-    ("stand", None, 1.00),
-    ("stand", None, 0.985),
 ]
 
 
@@ -416,7 +417,7 @@ def main() -> None:
     ap.add_argument("--fps", type=int, default=12)
     args = ap.parse_args()
 
-    names = sorted({spec[0] for spec in FRAMES})
+    names = sorted({spec[0] for spec in FRAMES} | {"stand"})  # stand = eye/ground baseline only
     keys = {n: Key(n) for n in names}
     for n in names:
         k = keys[n]
