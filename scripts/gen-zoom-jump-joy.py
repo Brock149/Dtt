@@ -16,7 +16,7 @@ The script:
      leaves the face untouched);
   5. bakes an oval ground shadow that shrinks and fades while ZOOM is in the air;
   6. rewrites the zoom 'cheer-jump' list in assets/rewards/spriteFrames.ts
-     using PLAYBACK_ORDER (3,2,1 crouch unload, then 4…N — no bounce).
+     using PLAYBACK_ORDER (1…N-2 sequential, then N, N-1, N land bounce).
 
 Usage:
   python scripts/gen-zoom-jump-joy.py                 # write frames + frame list
@@ -62,22 +62,20 @@ KEY_PROMPTS = {
 }
 
 def playback_order(asset_count: int) -> list[int]:
-    """1-based asset indices: crouch unload 3,2,1 then launch→land 4…N (no bounce)."""
+    """1-based asset indices: 1…N-2 sequential, then N, N-1, N (land bounce)."""
     if asset_count < 3:
         return list(range(1, asset_count + 1))
-    return [3, 2, 1] + list(range(4, asset_count + 1))
+    # End: …, N-3, N-2, N, N-1, N  (was pre-cut 14,15,17,16,17 with dup 17)
+    return list(range(1, asset_count - 1)) + [asset_count, asset_count - 1, asset_count]
 
 
 # (key, eye lift above the standing eye line in px or None = feet on the ground,
-#  lower-body vertical squash/stretch). ~17 assets @ SPRITE_FPS; playback reorders
-# crouch as 3,2,1 then takeoff→land 4…N (no bounce reuse of 01+02).
-# Beat: crouch unload → takeoff mid → explode Y + clear air → land mid → squash.
-# No crouch-mid pink-pad hands; no trailing land-smile / T-pose stand pads.
+#  lower-body vertical squash/stretch). ~14 assets @ SPRITE_FPS; playback ends with
+# land bounce N, N-1, N (deep squash → recover → deep). Crouch unload frames removed.
+# Beat: takeoff mid → explode Y + clear air → land mid → squash bounce.
+# No crouch bank; no crouch-mid pink-pad hands; no trailing land-smile / T-pose pads.
 FRAMES: list[tuple[str, float | None, float]] = [
-    ("crouch", None, 1.00),
-    ("crouch", None, 0.96),
-    ("crouch", None, 0.92),
-    ("takeoff-mid", None, 1.00),  # NEW: hands mid→Y, legs mid-extension; plant toes (art has push-off)
+    ("takeoff-mid", None, 1.00),  # hands mid→Y, legs mid-extension; plant toes
     ("launch", 22, 1.00),
     ("rise", 55, 1.00),
     ("air-y", 95, 1.00),
@@ -86,9 +84,9 @@ FRAMES: list[tuple[str, float | None, float]] = [
     ("air-y", 88, 1.00),
     ("fall", 60, 1.00),
     ("fall", 36, 1.02),
-    ("fall", 16, 1.04),  # air→land in-between (was hard-cut fully-air → squat)
+    ("fall", 16, 1.04),  # air→land in-between
     ("fall", 7, 1.05),  # toes nearly down before squash
-    ("land-mid", None, 1.00),  # NEW: feet flat full extension, hands mid Y→belly
+    ("land-mid", None, 1.00),  # feet flat full extension, hands mid Y→belly
     ("land-squash", None, 0.90),
     ("land-squash", None, 0.94),
 ]
@@ -377,7 +375,7 @@ def update_frame_list(count: int) -> None:
     n = count
     comment = (
         "    // ZOOM celebration = jump-joy Y-arm hop bank (white sclera + oval shadow).\n"
-        f"    // Playback: 3,2,1 crouch unload, then takeoff→land 4…{n} (no bounce).\n"
+        f"    // Playback: 1…{n - 2} takeoff→land-mid, then {n},{n - 1},{n} land bounce.\n"
     )
     reqs = ",\n".join(
         f"      require('./pal-squad-sprites/zoom/jump-joy/{i:02d}.webp')" for i in order
@@ -390,7 +388,7 @@ def update_frame_list(count: int) -> None:
         ahead,
     )
     cut = ahead_start + drop.start() if drop else start
-    src = src[:cut] + comment + "'cheer-jump': [\n" + reqs + "\n    " + src[end:]
+    src = src[:cut] + comment + "    'cheer-jump': [\n" + reqs + "\n    " + src[end:]
     FRAMES_TS.write_text(src, encoding="utf-8")
 
 

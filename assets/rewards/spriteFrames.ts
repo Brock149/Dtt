@@ -12,11 +12,11 @@ export const PAL_SPRITE_FRAMES: Record<
 > = {
   zoom: {
     // ZOOM celebration = jump-joy Y-arm hop bank (white sclera + oval shadow).
-    // Playback: 3,2,1 crouch unload, then takeoff→land 4…17 (no bounce).
+    // Playback: 1…12 takeoff→land-mid, then 14,13,14 land bounce.
     'cheer-jump': [
-      require('./pal-squad-sprites/zoom/jump-joy/03.webp'),
-      require('./pal-squad-sprites/zoom/jump-joy/02.webp'),
       require('./pal-squad-sprites/zoom/jump-joy/01.webp'),
+      require('./pal-squad-sprites/zoom/jump-joy/02.webp'),
+      require('./pal-squad-sprites/zoom/jump-joy/03.webp'),
       require('./pal-squad-sprites/zoom/jump-joy/04.webp'),
       require('./pal-squad-sprites/zoom/jump-joy/05.webp'),
       require('./pal-squad-sprites/zoom/jump-joy/06.webp'),
@@ -26,11 +26,9 @@ export const PAL_SPRITE_FRAMES: Record<
       require('./pal-squad-sprites/zoom/jump-joy/10.webp'),
       require('./pal-squad-sprites/zoom/jump-joy/11.webp'),
       require('./pal-squad-sprites/zoom/jump-joy/12.webp'),
-      require('./pal-squad-sprites/zoom/jump-joy/13.webp'),
       require('./pal-squad-sprites/zoom/jump-joy/14.webp'),
-      require('./pal-squad-sprites/zoom/jump-joy/15.webp'),
-      require('./pal-squad-sprites/zoom/jump-joy/16.webp'),
-      require('./pal-squad-sprites/zoom/jump-joy/17.webp')
+      require('./pal-squad-sprites/zoom/jump-joy/13.webp'),
+      require('./pal-squad-sprites/zoom/jump-joy/14.webp')
     ],
     'dance': [
       require('./pal-squad-sprites/zoom/dance/01.webp'),
