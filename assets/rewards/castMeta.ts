@@ -62,7 +62,10 @@ export const SPRITE_FRAME_COUNT = 20;
 export const SPRITE_FPS = 12;
 
 /** Banks whose frames already include a ground shadow (actor skips its own). */
-const BAKED_SHADOW_BANKS: ReadonlySet<string> = new Set(['zoom/cheer-jump']);
+const BAKED_SHADOW_BANKS: ReadonlySet<string> = new Set([
+  'zoom/cheer-jump',
+  'pop/cheer-jump',
+]);
 
 export function hasBakedShadow(character: CharacterId, action: SpriteActionId): boolean {
   return BAKED_SHADOW_BANKS.has(`${character}/${action}`);
