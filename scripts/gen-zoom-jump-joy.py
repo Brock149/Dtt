@@ -59,12 +59,10 @@ KEY_PROMPTS = {
 }
 
 # (key, eye lift above the standing eye line in px or None = feet on the ground,
-#  lower-body vertical squash/stretch). ~17 frames @ SPRITE_FPS, looping.
+#  lower-body vertical squash/stretch). ~15 frames @ SPRITE_FPS, looping.
 # Beat: crouch load → explode Y + clear air → soft land squash (end on landing).
-# No trailing land-smile / T-pose stand pads after the squash.
+# No crouch-mid pink-pad hands; no trailing land-smile / T-pose stand pads.
 FRAMES: list[tuple[str, float | None, float]] = [
-    ("crouch-mid", None, 1.00),
-    ("crouch-mid", None, 0.97),
     ("crouch", None, 1.00),
     ("crouch", None, 0.96),
     ("crouch", None, 0.92),

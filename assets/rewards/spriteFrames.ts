@@ -27,9 +27,7 @@ export const PAL_SPRITE_FRAMES: Record<
       require('./pal-squad-sprites/zoom/jump-joy/12.webp'),
       require('./pal-squad-sprites/zoom/jump-joy/13.webp'),
       require('./pal-squad-sprites/zoom/jump-joy/14.webp'),
-      require('./pal-squad-sprites/zoom/jump-joy/15.webp'),
-      require('./pal-squad-sprites/zoom/jump-joy/16.webp'),
-      require('./pal-squad-sprites/zoom/jump-joy/17.webp')
+      require('./pal-squad-sprites/zoom/jump-joy/15.webp')
     ],
     'dance': [
       require('./pal-squad-sprites/zoom/dance/01.webp'),
