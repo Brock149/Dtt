@@ -51,13 +51,15 @@ KEY_PROMPTS = {
     "stand": "neutral stand, arms relaxed at sides, feet flat, front view",
     "crouch-mid": "half crouch, hands pulling in toward belly, feet flat",
     "crouch": "deep crouch load, knees bent, hands near belly, feet flat",
-    "takeoff-mid": "takeoff mid: hands halfway belly→Y, legs halfway squat→extension, feet leaving",
+    "takeoff-mid": "takeoff mid: arms near horizontal (transitional from paws-in-front), legs mid extension, feet planted",
     "launch": "push-off into jump, arms rising toward Y, toes leaving floor",
-    "rise": "rising mid-air, arms in Y, feet off ground, oval shadow below",
-    "air-y": "apex jump-for-joy, big Y arms overhead, feet off ground, oval shadow",
-    "fall": "falling from jump, Y arms slightly lower, feet still off ground",
-    "land-mid": "land contact: legs full extension feet flat, hands halfway Y→belly",
-    "land-squash": "land squash, deep knee bend, feet flat, body low",
+    "rise": "rising mid-air, arms in Y, legs nearly straight dangling, feet off ground",
+    "air-mid-legs": "mid-air Y arms, knees mid-bent (~45°) between straight and ~90° tuck, natural",
+    "air-y": "apex jump-for-joy, big Y arms overhead, knees ~90° tuck, feet off ground",
+    "fall": "falling from jump, Y arms still high, feet still off ground",
+    "fall-low-arms": "late fall: arms near horizontal (descending), legs mostly extended, toes nearly down",
+    "land-mid": "land contact: legs full extension feet flat, arms below horizontal continuing descent",
+    "land-squash": "land squash, deep knee bend, feet flat, paws in front of chest",
     "land-smile": "land recover smile, feet flat, arms out to sides happy",
 }
 
@@ -70,23 +72,26 @@ def playback_order(asset_count: int) -> list[int]:
 
 
 # (key, eye lift above the standing eye line in px or None = feet on the ground,
-#  lower-body vertical squash/stretch). ~14 assets @ SPRITE_FPS; playback ends with
+#  lower-body vertical squash/stretch). ~16 assets @ SPRITE_FPS; playback ends with
 # land bounce N, N-1, N (deep squash → recover → deep). Crouch unload frames removed.
-# Beat: takeoff mid → explode Y + clear air → land mid → squash bounce.
+# Beat: takeoff (arms~horizontal) → rise → mid-leg tuck → Y apex → mid-leg untuck
+# → fall → late fall arms~horizontal → land-mid arms below horizontal → squash bounce.
 # No crouch bank; no crouch-mid pink-pad hands; no trailing land-smile / T-pose pads.
 FRAMES: list[tuple[str, float | None, float]] = [
-    ("takeoff-mid", None, 1.00),  # hands mid→Y, legs mid-extension; plant toes
+    ("takeoff-mid", None, 1.00),  # arms near horizontal; plant toes
     ("launch", 22, 1.00),
     ("rise", 55, 1.00),
+    ("air-mid-legs", 75, 1.00),  # legs mid straight→~90°
     ("air-y", 95, 1.00),
     ("air-y", 110, 1.00),
     ("air-y", 105, 1.00),
     ("air-y", 88, 1.00),
+    ("air-mid-legs", 72, 1.00),  # reverse: legs mid ~90°→straight
     ("fall", 60, 1.00),
     ("fall", 36, 1.02),
     ("fall", 16, 1.04),  # air→land in-between
-    ("fall", 7, 1.05),  # toes nearly down before squash
-    ("land-mid", None, 1.00),  # feet flat full extension, hands mid Y→belly
+    ("fall-low-arms", 7, 1.05),  # arms nearer horizontal before land
+    ("land-mid", None, 1.00),  # arms below horizontal; feet flat
     ("land-squash", None, 0.90),
     ("land-squash", None, 0.94),
 ]
