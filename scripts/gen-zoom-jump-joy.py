@@ -51,10 +51,12 @@ KEY_PROMPTS = {
     "stand": "neutral stand, arms relaxed at sides, feet flat, front view",
     "crouch-mid": "half crouch, hands pulling in toward belly, feet flat",
     "crouch": "deep crouch load, knees bent, hands near belly, feet flat",
+    "takeoff-mid": "takeoff mid: hands halfway belly→Y, legs halfway squat→extension, feet leaving",
     "launch": "push-off into jump, arms rising toward Y, toes leaving floor",
     "rise": "rising mid-air, arms in Y, feet off ground, oval shadow below",
     "air-y": "apex jump-for-joy, big Y arms overhead, feet off ground, oval shadow",
     "fall": "falling from jump, Y arms slightly lower, feet still off ground",
+    "land-mid": "land contact: legs full extension feet flat, hands halfway Y→belly",
     "land-squash": "land squash, deep knee bend, feet flat, body low",
     "land-smile": "land recover smile, feet flat, arms out to sides happy",
 }
@@ -67,14 +69,15 @@ def playback_order(asset_count: int) -> list[int]:
 
 
 # (key, eye lift above the standing eye line in px or None = feet on the ground,
-#  lower-body vertical squash/stretch). ~15 assets @ SPRITE_FPS; playback reorders
-# crouch as 3,2,1 then launch→land 4…N (no bounce reuse of 01+02).
-# Beat: crouch unload → explode Y + clear air → soft land squash (end on landing).
+#  lower-body vertical squash/stretch). ~17 assets @ SPRITE_FPS; playback reorders
+# crouch as 3,2,1 then takeoff→land 4…N (no bounce reuse of 01+02).
+# Beat: crouch unload → takeoff mid → explode Y + clear air → land mid → squash.
 # No crouch-mid pink-pad hands; no trailing land-smile / T-pose stand pads.
 FRAMES: list[tuple[str, float | None, float]] = [
     ("crouch", None, 1.00),
     ("crouch", None, 0.96),
     ("crouch", None, 0.92),
+    ("takeoff-mid", None, 1.00),  # NEW: hands mid→Y, legs mid-extension; plant toes (art has push-off)
     ("launch", 22, 1.00),
     ("rise", 55, 1.00),
     ("air-y", 95, 1.00),
@@ -85,6 +88,7 @@ FRAMES: list[tuple[str, float | None, float]] = [
     ("fall", 36, 1.02),
     ("fall", 16, 1.04),  # air→land in-between (was hard-cut fully-air → squat)
     ("fall", 7, 1.05),  # toes nearly down before squash
+    ("land-mid", None, 1.00),  # NEW: feet flat full extension, hands mid Y→belly
     ("land-squash", None, 0.90),
     ("land-squash", None, 0.94),
 ]
@@ -370,18 +374,23 @@ def update_frame_list(count: int) -> None:
     start = src.index("'cheer-jump': [", zoom_at)
     end = src.index("],", start)
     order = playback_order(count)
+    n = count
     comment = (
         "    // ZOOM celebration = jump-joy Y-arm hop bank (white sclera + oval shadow).\n"
-        "    // Playback: 3,2,1 crouch unload, then launch→land 4…15 (no bounce).\n"
+        f"    // Playback: 3,2,1 crouch unload, then takeoff→land 4…{n} (no bounce).\n"
     )
-    # Keep comments immediately above cheer-jump if present; rewrite the array only.
     reqs = ",\n".join(
         f"      require('./pal-squad-sprites/zoom/jump-joy/{i:02d}.webp')" for i in order
     )
-    # Prefer leaving existing comments; only inject when the previous line lacks Playback.
-    ahead = src[max(0, start - 220) : start]
-    prefix = "" if "Playback:" in ahead else comment
-    src = src[:start] + prefix + "'cheer-jump': [\n" + reqs + "\n    " + src[end:]
+    # Drop stale Playback/cheer-jump comments immediately above the array, then rewrite.
+    ahead_start = max(0, start - 280)
+    ahead = src[ahead_start:start]
+    drop = re.search(
+        r"(?:[ \t]*//[^\n]*\n)*[ \t]*$",
+        ahead,
+    )
+    cut = ahead_start + drop.start() if drop else start
+    src = src[:cut] + comment + "'cheer-jump': [\n" + reqs + "\n    " + src[end:]
     FRAMES_TS.write_text(src, encoding="utf-8")
 
 
