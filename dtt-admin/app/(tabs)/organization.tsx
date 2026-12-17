@@ -73,7 +73,7 @@ export default function OrganizationScreen() {
   const handleLeaveOrg = () => {
     Alert.alert(
       'Leave organization?',
-      'You will lose access to shared datasets and client data.',
+      'Your child’s play history stays on your account. The organization loses access to kids you manage, and you lose access to shared photo sets.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -81,7 +81,11 @@ export default function OrganizationScreen() {
           style: 'destructive',
           onPress: async () => {
             if (!profile?.id) return;
-            await supabase.from('profiles').update({ clinic_id: null }).eq('id', profile.id);
+            const { error } = await useAdminStore.getState().leaveOrganization(profile.id);
+            if (error) {
+              Alert.alert('Could not leave', error);
+              return;
+            }
             if (user) await fetchProfile(user.id);
           },
         },
@@ -127,8 +131,10 @@ export default function OrganizationScreen() {
             </View>
           </View>
           <Text style={styles.codeHint}>
-            Share this code with parents or colleagues so they can join your organization and you
-            can see their clients' data.
+            Share this code with parents or colleagues so they can join. Each staff person should
+            use their own login. Parents choose what this org can see on each child’s Sharing
+            settings. School and clinic use the same Organization — you can only be in one at a
+            time for now.
           </Text>
           <TouchableOpacity style={styles.leaveBtn} onPress={handleLeaveOrg} activeOpacity={0.7}>
             <Text style={styles.leaveBtnText}>Leave Organization</Text>
@@ -140,8 +146,8 @@ export default function OrganizationScreen() {
           <View style={styles.card}>
             <Text style={styles.cardTitle}>Create Organization</Text>
             <Text style={styles.cardDesc}>
-              Clinics and schools can create an org to share datasets and view client data across
-              multiple handlers.
+              Clinics and schools use the same Organization. You can only be in one at a time for
+              now. Give each staff person their own login.
             </Text>
             <TextInput
               style={styles.input}

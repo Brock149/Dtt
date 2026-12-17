@@ -98,7 +98,15 @@ export default function ClientsScreen() {
           <RefreshControl refreshing={loadingClients} onRefresh={load} tintColor={colors.primary} />
         }
         renderItem={({ item }) => (
-          <ClientCard client={item} onPress={() => handleSelect(item)} />
+          <ClientCard
+            client={item}
+            onPress={() => handleSelect(item)}
+            claimHint={
+              profile?.role === 'parent' &&
+              !!item.handler_id &&
+              item.handler_id !== profile.id
+            }
+          />
         )}
         ListEmptyComponent={
           <View style={styles.empty}>

@@ -16,10 +16,30 @@ import {
   DEFAULT_CLIENT_SETTINGS,
   ClientSettings,
   Dataset,
+  PatientOrgShare,
   Preset,
+  ShareScope,
 } from '../../../stores/adminStore';
 import { useAuthStore } from '../../../stores/authStore';
 import { colors, spacing, radius, typography, shadow } from '../../../constants/theme';
+
+const SHARE_OPTIONS: { value: ShareScope; label: string; hint: string }[] = [
+  {
+    value: 'all',
+    label: 'See all play history',
+    hint: 'Everything this child has played, including home.',
+  },
+  {
+    value: 'org_only',
+    label: 'Only sessions from this organization’s presets',
+    hint: 'Home play stays private to you.',
+  },
+  {
+    value: 'none',
+    label: 'See nothing',
+    hint: 'Hide this child from the organization’s lists and reports.',
+  },
+];
 
 const PAIR_OPTIONS       = [2, 3, 4, 5, 6, 8, 10] as const;
 const CARDS_LEFT_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
@@ -267,18 +287,30 @@ export default function ConfigureScreen() {
     datasets,
     presets,
     loadingPresets,
+    clinic,
     fetchDatasets,
     fetchPresets,
+    fetchClinic,
     createPreset,
     updatePreset,
     deletePreset,
     setActivePreset,
+    fetchPatientOrgShares,
+    setPatientOrgShare,
+    claimPatientOwnership,
   } = useAdminStore();
 
   const isParent = profile?.role === 'parent';
   const myRole: 'parent' | 'clinic' = isParent ? 'parent' : 'clinic';
 
   const client = clients.find((c) => c.id === id);
+  const ownsClient = !!client && client.handler_id === profile?.id;
+  const canClaim =
+    isParent &&
+    !!client &&
+    !ownsClient &&
+    !!profile?.clinic_id &&
+    client.clinic_id === profile.clinic_id;
 
   const [mode,           setMode]           = useState<Mode>('list');
   const [editingPreset,  setEditingPreset]  = useState<Preset | null>(null);
@@ -287,6 +319,10 @@ export default function ConfigureScreen() {
   const [saving,         setSaving]         = useState(false);
   const [switchingId,    setSwitchingId]    = useState<string | null>(null);
   const [deletingId,     setDeletingId]     = useState<string | null>(null);
+  const [shares,         setShares]         = useState<PatientOrgShare[]>([]);
+  const [shareReady,     setShareReady]     = useState(true);
+  const [savingShare,    setSavingShare]    = useState(false);
+  const [claiming,       setClaiming]       = useState(false);
 
   useEffect(() => {
     if (client) navigation.setOptions({ title: client.name });
@@ -298,9 +334,80 @@ export default function ConfigureScreen() {
       fetchPresets(id),
       fetchDatasets(profile.id, profile.clinic_id),
     ]);
-  }, [id, profile?.id]);
+    if (profile.clinic_id) fetchClinic(profile.clinic_id);
+    if (isParent) {
+      const { data, error } = await fetchPatientOrgShares(id);
+      if (error && /could not find the function|schema cache/i.test(error)) {
+        setShareReady(false);
+        setShares([]);
+      } else {
+        setShareReady(true);
+        setShares(data);
+      }
+    }
+  }, [id, profile?.id, profile?.clinic_id, isParent]);
 
   useEffect(() => { load(); }, [load]);
+
+  const activeShareClinicId = client?.clinic_id ?? profile?.clinic_id ?? null;
+  const activeShare =
+    shares.find((s) => s.clinic_id === activeShareClinicId) ??
+    (activeShareClinicId && clinic?.id === activeShareClinicId
+      ? {
+          patient_id: id!,
+          clinic_id: activeShareClinicId,
+          share_scope: 'all' as ShareScope,
+          clinic_name: clinic.name,
+        }
+      : null);
+
+  const onShareChange = async (scope: ShareScope) => {
+    if (!id || !activeShareClinicId || !ownsClient) return;
+    setSavingShare(true);
+    const { error } = await setPatientOrgShare(id, activeShareClinicId, scope);
+    setSavingShare(false);
+    if (error) {
+      Alert.alert('Could not save', error);
+      return;
+    }
+    setShares((prev) => {
+      const rest = prev.filter((s) => s.clinic_id !== activeShareClinicId);
+      return [
+        ...rest,
+        {
+          patient_id: id,
+          clinic_id: activeShareClinicId,
+          share_scope: scope,
+          clinic_name: clinic?.name ?? activeShare?.clinic_name,
+        },
+      ];
+    });
+  };
+
+  const onClaim = () => {
+    if (!canClaim || !id) return;
+    Alert.alert(
+      'Take ownership?',
+      `You will become the lasting home for ${client?.name ?? 'this child'}’s play history. The organization can still see what you allow under Sharing.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Take ownership',
+          onPress: async () => {
+            setClaiming(true);
+            const { error } = await claimPatientOwnership(id);
+            setClaiming(false);
+            if (error) {
+              Alert.alert('Could not take ownership', error);
+              return;
+            }
+            Alert.alert('Done', 'You now own this child’s account history.');
+            load();
+          },
+        },
+      ],
+    );
+  };
 
   const onChange = <K extends keyof ClientSettings>(key: K, value: ClientSettings[K]) =>
     setSettings((prev) => ({ ...prev, [key]: value }));
@@ -449,6 +556,65 @@ export default function ConfigureScreen() {
           : 'Clinic presets are this organization\'s program. Home presets belong to the parent. Play uses the one marked Active.'}
       </Text>
 
+      {canClaim && (
+        <View style={styles.claimCard}>
+          <Text style={styles.claimTitle}>Take ownership</Text>
+          <Text style={styles.claimBody}>
+            The clinic added this child first. When you have a parent account, you should own their
+            history. Play history is kept.
+          </Text>
+          <TouchableOpacity
+            style={[styles.claimBtn, claiming && styles.claimBtnOff]}
+            onPress={onClaim}
+            disabled={claiming}
+            activeOpacity={0.85}
+          >
+            {claiming ? (
+              <ActivityIndicator color={colors.white} />
+            ) : (
+              <Text style={styles.claimBtnText}>Take ownership</Text>
+            )}
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {isParent && ownsClient && activeShareClinicId && shareReady && (
+        <View style={styles.shareCard}>
+          <Text style={styles.shareTitle}>Sharing with organization</Text>
+          <Text style={styles.shareBody}>
+            You choose what {activeShare?.clinic_name ?? clinic?.name ?? 'this organization'} can
+            see. (One org at a time for now.)
+          </Text>
+          {SHARE_OPTIONS.map((opt) => {
+            const on = activeShare?.share_scope === opt.value;
+            return (
+              <TouchableOpacity
+                key={opt.value}
+                style={[styles.shareOption, on && styles.shareOptionOn]}
+                onPress={() => onShareChange(opt.value)}
+                disabled={savingShare}
+                activeOpacity={0.8}
+              >
+                <View style={[styles.shareCheck, on && styles.shareCheckOn]}>
+                  {on ? <Text style={styles.shareCheckMark}>✓</Text> : null}
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.shareOptionLabel}>{opt.label}</Text>
+                  <Text style={styles.shareOptionHint}>{opt.hint}</Text>
+                </View>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      )}
+
+      {isParent && ownsClient && !shareReady && (
+        <Text style={styles.shareBody}>
+          Sharing controls need a one-time database update (migration 023). Ask Brock to run it,
+          then refresh.
+        </Text>
+      )}
+
       {/* My presets */}
       <View style={styles.groupHeader}>
         <Text style={styles.groupTitle}>{isParent ? 'Home presets' : 'Clinic presets'}</Text>
@@ -587,6 +753,68 @@ const styles = StyleSheet.create({
   content:   { padding: spacing.md, gap: spacing.md, paddingBottom: spacing.xxl },
   centered:  { flex: 1, alignItems: 'center', justifyContent: 'center' },
   screenHint: { ...typography.caption, color: colors.textMuted, lineHeight: 18 },
+
+  claimCard: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    padding: spacing.md,
+    gap: spacing.sm,
+    borderWidth: 1,
+    borderColor: colors.warning,
+    ...shadow.sm,
+  },
+  claimTitle: { fontSize: 15, fontWeight: '800' as const, color: colors.text },
+  claimBody: { ...typography.caption, color: colors.textMuted, lineHeight: 18 },
+  claimBtn: {
+    backgroundColor: colors.primary,
+    borderRadius: radius.md,
+    padding: spacing.md,
+    alignItems: 'center' as const,
+  },
+  claimBtnOff: { opacity: 0.6 },
+  claimBtnText: { color: colors.white, fontWeight: '700' as const, fontSize: 15 },
+
+  shareCard: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    padding: spacing.md,
+    gap: spacing.sm,
+    ...shadow.sm,
+  },
+  shareTitle: { fontSize: 15, fontWeight: '800' as const, color: colors.text },
+  shareBody: { ...typography.caption, color: colors.textMuted, lineHeight: 18 },
+  shareOption: {
+    flexDirection: 'row' as const,
+    gap: spacing.sm,
+    alignItems: 'flex-start' as const,
+    padding: spacing.sm,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceAlt,
+  },
+  shareOptionOn: {
+    borderColor: colors.primary,
+    backgroundColor: colors.primaryLight,
+  },
+  shareCheck: {
+    width: 22,
+    height: 22,
+    borderRadius: 4,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+    marginTop: 2,
+    backgroundColor: colors.surface,
+  },
+  shareCheckOn: {
+    borderColor: colors.primary,
+    backgroundColor: colors.primary,
+  },
+  shareCheckMark: { color: colors.white, fontWeight: '800' as const, fontSize: 12 },
+  shareOptionLabel: { ...typography.bodyMed, color: colors.text },
+  shareOptionHint: { ...typography.caption, color: colors.textMuted, marginTop: 2 },
 
   groupHeader: { flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'space-between' as const },
   groupTitle:  { flex: 1, minWidth: 0, fontSize: 15, fontWeight: '800' as const, color: colors.text },

@@ -5,9 +5,10 @@ import { colors, spacing, radius, typography, shadow } from '../constants/theme'
 interface Props {
   client: ClientProfile;
   onPress: () => void;
+  claimHint?: boolean;
 }
 
-export function ClientCard({ client, onPress }: Props) {
+export function ClientCard({ client, onPress, claimHint }: Props) {
   const initial = client.name.charAt(0).toUpperCase();
 
   return (
@@ -19,6 +20,7 @@ export function ClientCard({ client, onPress }: Props) {
         <Text style={styles.name}>{client.name}</Text>
         <Text style={styles.meta}>
           Joined {new Date(client.created_at).toLocaleDateString()}
+          {claimHint ? ' · Clinic-owned — open to take ownership' : ''}
         </Text>
       </View>
       <Text style={styles.arrow}>›</Text>
