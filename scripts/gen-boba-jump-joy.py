@@ -14,7 +14,7 @@ The script:
   4. places keys on a 512 tile following FRAMES (jump height + lower-body squash);
   5. bakes an oval ground shadow that shrinks and fades while BOBA is in the air;
   6. rewrites the boba 'cheer-jump' list in assets/rewards/spriteFrames.ts
-     using PLAYBACK_ORDER (1…N-2 sequential, then N, N-1, N land bounce).
+     using PLAYBACK_ORDER (1…N sequential; no land-squash bounce).
 
 Usage:
   python scripts/gen-boba-jump-joy.py                 # write frames + frame list
@@ -63,19 +63,15 @@ KEY_PROMPTS = {
 }
 
 def playback_order(asset_count: int) -> list[int]:
-    """1-based asset indices: 1…N-2 sequential, then N, N-1, N (land bounce)."""
-    if asset_count < 3:
-        return list(range(1, asset_count + 1))
-    # End: …, N-3, N-2, N, N-1, N  (was pre-cut 14,15,17,16,17 with dup 17)
-    return list(range(1, asset_count - 1)) + [asset_count, asset_count - 1, asset_count]
+    """1-based asset indices: sequential 1…N (no land-squash bounce)."""
+    return list(range(1, asset_count + 1))
 
 
 # (key, eye lift above the standing eye line in px or None = feet on the ground,
-#  lower-body vertical squash/stretch). ~16 assets @ SPRITE_FPS; playback ends with
-# land bounce N, N-1, N (deep squash → recover → deep). Crouch unload frames removed.
+#  lower-body vertical squash/stretch). 15 assets @ SPRITE_FPS; ends on land-mid.
 # Beat: takeoff (arms~horizontal) → rise → mid-leg tuck → Y apex → mid-leg untuck
 # → fall → late fall arms~horizontal → land-touch (arms mid-descent + first plant)
-# → land-mid arms below horizontal → squash bounce.
+# → land-mid arms below horizontal. Land-squash (old 16–17) removed — disliked stance.
 # No crouch bank; no crouch-mid pink-pad hands; no trailing land-smile / T-pose pads.
 FRAMES: list[tuple[str, float | None, float]] = [
     ("takeoff-mid", None, 1.00),  # arms near horizontal; plant toes
@@ -93,8 +89,6 @@ FRAMES: list[tuple[str, float | None, float]] = [
     ("fall-low-arms", 7, 1.05),  # arms nearer horizontal before land
     ("land-touch", None, 1.00),  # mid: arms halfway horizontal→belly; toes plant
     ("land-mid", None, 1.00),  # arms below horizontal; feet flat
-    ("land-squash", None, 0.90),
-    ("land-squash", None, 0.94),
 ]
 
 
@@ -429,7 +423,7 @@ def update_frame_list(count: int) -> None:
     n = count
     comment = (
         "    // BOBA celebration = jump-joy Y-arm hop bank (crescent eyes + oval shadow).\n"
-        f"    // Playback: 1…{n - 2} takeoff→land-mid, then {n},{n - 1},{n} land bounce.\n"
+        f"    // Playback: 1…{n} takeoff→land-mid (no land-squash bounce).\n"
     )
     reqs = ",\n".join(
         f"      require('./pal-squad-sprites/boba/jump-joy/{i:02d}.webp')" for i in order
@@ -543,6 +537,8 @@ def main() -> None:
         # Also copy packed webp frames into the preview folder for review.
         frames_dir = prev / "frames"
         frames_dir.mkdir(parents=True, exist_ok=True)
+        for old in frames_dir.glob("*.webp"):
+            old.unlink()
         for i, fr in enumerate(frames, 1):
             fr.save(frames_dir / f"{i:02d}.webp", format="WEBP", quality=95, method=6)
         print(f"preview -> {prev} (playback order)")
