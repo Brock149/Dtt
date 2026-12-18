@@ -68,14 +68,15 @@ export const SPRITE_FRAME_COUNT = 20;
 /** Jump-joy playback fps. Faster loops; celebration overlay timers stay the same. */
 export const SPRITE_FPS = 18;
 /**
- * On-screen zoom for jump-joy pals. 25% larger than the previous 1.45 zoom.
+ * On-screen zoom for jump-joy pals. About 10% smaller than the previous 1.8125 zoom.
  * The actor box grows with the sprite so Android does not clip feet or shadows.
  */
-export const JUMP_JOY_DRAW_SCALE = 1.8125;
+export const JUMP_JOY_DRAW_SCALE = 1.63125;
 /**
  * Jump frames share a 512 canvas, but each Pal's body fills a different
  * amount of that canvas. These multipliers bring every standing body up to
- * Zoom's size. Zoom stays at 1 so the current large draw does not shrink.
+ * Zoom's size. The shared draw scale can change; these ratios stay so every
+ * Pal keeps the same body size as the others.
  */
 export const JUMP_JOY_BODY_SCALE: Record<CharacterId, number> = {
   zoom: 1,

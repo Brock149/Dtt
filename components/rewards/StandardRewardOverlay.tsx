@@ -24,6 +24,7 @@ import { ConfettiCannons } from './ConfettiCannons';
 import { PalSquadActor } from './PalSquadActor';
 import { PalStampReveal } from './PalStampReveal';
 import { PartyPresent, PRESENT_SKIP_AFTER_MS } from './PartyPresent';
+import { STAMP_ROW_HEIGHT } from './StampRow';
 
 export const EXCHANGE_SKIP_AFTER_MS = PRESENT_SKIP_AFTER_MS;
 
@@ -68,6 +69,8 @@ export function StandardRewardOverlay({
   const leadSize = Math.round(short * (plan.characterScale || 0.38));
   // Both duo Pals use the same intended jump size. Pairing only picks who appears.
   const duoPalSize = leadSize;
+  // Sprite boxes include transparent side padding, so a small overlap brings the bodies closer.
+  const duoOverlap = Math.round(duoPalSize * 0.42);
   const squadPalSize = Math.min(
     Math.round(leadSize * 0.62),
     // Leave room under the row so the word banner sits below feet/shadows.
@@ -270,6 +273,8 @@ export function StandardRewardOverlay({
             style={[
               styles.centerColumn,
               styles.rewardColumn,
+              // Keep the word banner above the silhouette strip and fully on screen.
+              { paddingBottom: STAMP_ROW_HEIGHT + 12 },
               isSquadFinale && styles.squadColumn,
               isSquadFinale && omitSquadActors && styles.squadWordOnly,
             ]}
@@ -308,11 +313,13 @@ export function StandardRewardOverlay({
                       />
                     )}
                     {plan.variant && !isGoodTry && (
-                      <PalSquadActor
-                        character={plan.variant}
-                        size={duoPalSize}
-                        action={buddyAction}
-                      />
+                      <View style={{ marginLeft: -duoOverlap }}>
+                        <PalSquadActor
+                          character={plan.variant}
+                          size={duoPalSize}
+                          action={buddyAction}
+                        />
+                      </View>
                     )}
                   </>
                 )}
@@ -422,13 +429,12 @@ const styles = StyleSheet.create({
     overflow: 'visible',
   },
   rewardColumn: {
-    gap: 16,
+    gap: 8,
   },
   duoRow: {
     flexDirection: 'row',
     alignItems: 'flex-end',
     justifyContent: 'center',
-    gap: 8,
     overflow: 'visible',
   },
   palRow: {

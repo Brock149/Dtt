@@ -15,9 +15,9 @@ import {
 import { setStampSlotRect } from '../../utils/stampSlotLayout';
 import { useReduceMotion } from '../../utils/reduceMotion';
 
-export const STAMP_ROW_HEIGHT = 54;
-export const STAMP_SLOT_SIZE = 44;
-export const STAMP_SLOT_GAP = 10;
+export const STAMP_ROW_HEIGHT = 46;
+export const STAMP_SLOT_SIZE = 40;
+export const STAMP_SLOT_GAP = 8;
 
 interface StampRowProps {
   /** Pals whose silhouettes are filled this cycle. */
@@ -132,7 +132,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: STAMP_SLOT_GAP,
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 2,
     backgroundColor: 'rgba(255,243,224,0.92)',
     borderTopWidth: 2,
     borderTopColor: 'rgba(27,67,50,0.2)',
