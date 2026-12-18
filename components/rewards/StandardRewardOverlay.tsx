@@ -327,6 +327,7 @@ const styles = StyleSheet.create({
   overlay: {
     ...StyleSheet.absoluteFillObject,
     zIndex: 1000,
+    overflow: 'visible',
   },
   vignette: {
     ...StyleSheet.absoluteFillObject,
@@ -336,12 +337,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingBottom: 8,
+    overflow: 'visible',
   },
   duoRow: {
     flexDirection: 'row',
     alignItems: 'flex-end',
     justifyContent: 'center',
     gap: 8,
+    overflow: 'visible',
   },
   wordWrap: {
     zIndex: 6,

@@ -22,6 +22,7 @@ export {
   SPRITE_TILE,
   SPRITE_FRAME_COUNT,
   SPRITE_FPS,
+  JUMP_JOY_DRAW_SCALE,
   WORD_POOL,
   pickSpriteAction,
   pickJumpDuo,

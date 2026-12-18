@@ -65,8 +65,13 @@ export const PARKED_SPRITE_ACTIONS: readonly SpriteActionId[] = [
 export const SPRITE_TILE = 512;
 /** Length of the original AI banks. Playback uses each bank's own frame list length. */
 export const SPRITE_FRAME_COUNT = 20;
-/** ~12 fps — seamless loop. */
-export const SPRITE_FPS = 12;
+/** Jump-joy playback fps. Faster loops; celebration overlay timers stay the same. */
+export const SPRITE_FPS = 18;
+/**
+ * On-screen zoom for jump-joy pals. Layout box stays `size`; the sprite draws
+ * larger from the feet so baked shadows stay on the same ground line.
+ */
+export const JUMP_JOY_DRAW_SCALE = 1.45;
 
 /** Banks whose frames already include a ground shadow (actor skips its own). */
 const BAKED_SHADOW_BANKS: ReadonlySet<string> = new Set([

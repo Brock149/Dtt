@@ -13,6 +13,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import {
+  JUMP_JOY_DRAW_SCALE,
   PAL_SQUAD_IMAGES,
   PAL_SPRITE_FRAMES,
   SPRITE_FPS,
@@ -117,7 +118,10 @@ function FixedSourceFrameBank({
   const visible = reduceMotion || count === 0 ? 0 : frame % count;
 
   return (
-    <View style={{ width: drawSize, height: drawSize }} accessibilityLabel={label}>
+    <View
+      style={{ width: drawSize, height: drawSize, overflow: 'visible' }}
+      accessibilityLabel={label}
+    >
       {frames.map((src, i) => (
         <Image
           key={i}
@@ -142,8 +146,9 @@ function FixedSourceFrameBank({
 }
 
 /**
- * Pal Squad actor — fixed-source 512px frame bank (~12 fps).
- * Still PNGs only for fixedPose (good_try) or reduce-motion.
+ * Pal Squad actor — fixed-source 512px frame bank (SPRITE_FPS).
+ * Jump-joy draws at JUMP_JOY_DRAW_SCALE from the feet so pals read larger
+ * without moving the baked shadow. Still PNGs only for fixedPose (good_try).
  */
 export function PalSquadActor({
   character,
@@ -216,6 +221,10 @@ export function PalSquadActor({
   }));
 
   const drawSize = PixelRatio.roundToNearestPixel(size);
+  const jumpZoom = resolvedAction === 'cheer-jump' && still == null;
+  const spriteDraw = jumpZoom
+    ? PixelRatio.roundToNearestPixel(size * JUMP_JOY_DRAW_SCALE)
+    : drawSize;
 
   if (still) {
     return (
@@ -234,11 +243,19 @@ export function PalSquadActor({
   return (
     <Animated.View style={[styles.wrap, { width: drawSize, height: drawSize }, animStyle]}>
       {!hasBakedShadow(character, resolvedAction) && (
-        <View style={[styles.shadow, { width: drawSize * 0.55, bottom: drawSize * 0.04 }]} />
+        <View
+          style={[
+            styles.shadow,
+            {
+              width: spriteDraw * 0.55,
+              bottom: drawSize * 0.04,
+            },
+          ]}
+        />
       )}
       <FixedSourceFrameBank
         frames={frames}
-        drawSize={drawSize}
+        drawSize={spriteDraw}
         frozen={frozen}
         reduceMotion={reduceMotion}
         label={`${character} ${resolvedAction} frame-bank (${SPRITE_TILE}px)`}
@@ -251,6 +268,7 @@ const styles = StyleSheet.create({
   wrap: {
     alignItems: 'center',
     justifyContent: 'flex-end',
+    overflow: 'visible',
   },
   buf: {
     position: 'absolute',

@@ -291,6 +291,7 @@ const styles = StyleSheet.create({
   palWrap: {
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'visible',
   },
   labelWrap: {
     position: 'absolute',
@@ -320,12 +321,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingBottom: STAMP_ROW_HEIGHT,
+    overflow: 'visible',
   },
   squadRow: {
     flexDirection: 'row',
     alignItems: 'flex-end',
     justifyContent: 'center',
     gap: 4,
+    overflow: 'visible',
   },
   completeWrap: {
     position: 'absolute',

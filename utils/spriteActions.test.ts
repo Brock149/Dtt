@@ -1,11 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import {
+  JUMP_JOY_DRAW_SCALE,
   PARKED_SPRITE_ACTIONS,
   pickJumpDuo,
   pickSpriteAction,
   SPRITE_ACTIONS,
+  SPRITE_FPS,
   SQUAD,
 } from '../assets/rewards/castMeta';
+import { TIMING } from './rewardEngine';
+
+describe('jump-joy playback', () => {
+  it('plays faster loops without changing celebration hold timers', () => {
+    expect(SPRITE_FPS).toBe(18);
+    expect(JUMP_JOY_DRAW_SCALE).toBe(1.45);
+    expect(TIMING.independentTypical).toBe(2000);
+    expect(TIMING.independentCap).toBe(2200);
+    expect(TIMING.milestoneBurstMs).toBe(1400);
+    expect(TIMING.presentMatchFirstMs).toBe(2000);
+  });
+});
 
 describe('pickSpriteAction', () => {
   it('only returns live jump-joy actions', () => {
