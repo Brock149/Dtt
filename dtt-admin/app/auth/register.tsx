@@ -112,7 +112,7 @@ export default function RegisterScreen() {
                   activeOpacity={0.7}
                 >
                   <Text style={[styles.roleChipText, role === r && styles.roleChipTextActive]}>
-                    {r === 'therapist' ? 'Therapist / BCBA' : 'Parent / Guardian'}
+                    {r === 'therapist' ? 'Therapist / BCBA (ABA)' : 'Parent / Guardian'}
                   </Text>
                 </TouchableOpacity>
               ))}

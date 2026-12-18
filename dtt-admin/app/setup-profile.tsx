@@ -2,9 +2,10 @@
  * Shown when a signed-in user has no therapist/parent admin profile yet.
  * This happens when someone created their account in the DTT game app
  * (which auto-creates a 'patient' role profile) and is now opening the
- * admin app for the first time.
+ * admin app for the first time — or when signup stored role in metadata
+ * but could not create the profile yet (email confirm).
  */
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -18,15 +19,17 @@ import {
   Platform,
   useWindowDimensions,
 } from 'react-native';
-import { useAuthStore } from '../stores/authStore';
+import { useAuthStore, type AdminRole } from '../stores/authStore';
 import { colors, spacing, radius, typography, shadow } from '../constants/theme';
 
-type Role = 'therapist' | 'parent';
-
 export default function SetupProfileScreen() {
-  const { user, createAdminProfile, signOut, loading } = useAuthStore();
-  const [name, setName] = useState('');
-  const [role, setRole] = useState<Role>('parent');
+  const { user, createAdminProfile, signOut, getPendingRole, getPendingName } = useAuthStore();
+  const pendingRole = useMemo(() => getPendingRole(), [user, getPendingRole]);
+  const pendingName = useMemo(() => getPendingName(), [user, getPendingName]);
+  const roleLocked = pendingRole !== null;
+
+  const [name, setName] = useState(pendingName ?? '');
+  const [role, setRole] = useState<AdminRole>(pendingRole ?? 'parent');
   const [saving, setSaving] = useState(false);
   const { width } = useWindowDimensions();
 
@@ -36,11 +39,10 @@ export default function SetupProfileScreen() {
       return;
     }
     setSaving(true);
-    const { error } = await createAdminProfile(name.trim(), role);
+    const chosenRole = pendingRole ?? role;
+    const { error } = await createAdminProfile(name.trim(), chosenRole);
     setSaving(false);
     if (error) Alert.alert('Error', error);
-    // On success the auth guard in _layout.tsx will re-evaluate and
-    // redirect to /(tabs)/clients automatically.
   };
 
   return (
@@ -54,7 +56,6 @@ export default function SetupProfileScreen() {
         keyboardShouldPersistTaps="handled"
         showsHorizontalScrollIndicator={false}
       >
-        {/* Header */}
         <View style={styles.header}>
           <View style={styles.logoBox}>
             <Text style={styles.logoText}>DTT</Text>
@@ -63,46 +64,59 @@ export default function SetupProfileScreen() {
           <Text style={styles.title}>One more step</Text>
           <Text style={styles.subtitle}>
             You're signed in as {user?.email}.{'\n'}
-            Tell us who you are to set up your admin profile.
+            {roleLocked
+              ? 'Confirm your name to finish setting up your admin profile.'
+              : 'Tell us who you are to set up your admin profile.'}
           </Text>
         </View>
 
         <View style={styles.card}>
-          {/* Role picker */}
-          <View style={styles.field}>
-            <Text style={styles.label}>I am a...</Text>
-            <View style={styles.roleRow}>
-              {(['parent', 'therapist'] as Role[]).map((r) => (
-                <TouchableOpacity
-                  key={r}
-                  style={[styles.roleChip, role === r && styles.roleChipActive]}
-                  onPress={() => setRole(r)}
-                  activeOpacity={0.7}
-                >
-                  <Text style={styles.roleEmoji}>
-                    {r === 'parent' ? '👨‍👩‍👧' : '🩺'}
-                  </Text>
-                  <Text style={[styles.roleChipTitle, role === r && styles.roleChipTitleActive]}>
-                    {r === 'parent' ? 'Parent / Guardian' : 'Therapist / BCBA'}
-                  </Text>
-                  <Text style={styles.roleChipDesc}>
-                    {r === 'parent'
-                      ? 'Manage your children at home'
-                      : 'Manage clients at a clinic or school'}
-                  </Text>
-                </TouchableOpacity>
-              ))}
+          {roleLocked ? (
+            <View style={styles.field}>
+              <Text style={styles.label}>Account type</Text>
+              <Text style={styles.lockedRole}>
+                {pendingRole === 'therapist' ? 'Therapist / BCBA (ABA)' : 'Parent / Guardian'}
+              </Text>
+              <Text style={styles.roleChipDesc}>
+                Chosen when you created this account — we won't ask again.
+              </Text>
             </View>
-          </View>
+          ) : (
+            <View style={styles.field}>
+              <Text style={styles.label}>I am a...</Text>
+              <View style={styles.roleRow}>
+                {(['parent', 'therapist'] as AdminRole[]).map((r) => (
+                  <TouchableOpacity
+                    key={r}
+                    style={[styles.roleChip, role === r && styles.roleChipActive]}
+                    onPress={() => setRole(r)}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={[styles.roleChipTitle, role === r && styles.roleChipTitleActive]}>
+                      {r === 'parent' ? 'Parent / Guardian' : 'Therapist / BCBA (ABA)'}
+                    </Text>
+                    <Text style={styles.roleChipDesc}>
+                      {r === 'parent'
+                        ? 'Manage your children at home'
+                        : 'Manage clients at a clinic or school'}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+          )}
 
-          {/* Name */}
           <View style={styles.field}>
             <Text style={styles.label}>Your Name</Text>
             <TextInput
               style={styles.input}
               value={name}
               onChangeText={setName}
-              placeholder={role === 'parent' ? 'e.g. Sarah Johnson' : 'e.g. Dr. Maria Torres'}
+              placeholder={
+                (pendingRole ?? role) === 'parent'
+                  ? 'e.g. Sarah Johnson'
+                  : 'e.g. Dr. Maria Torres'
+              }
               placeholderTextColor={colors.textLight}
               autoCapitalize="words"
             />
@@ -164,6 +178,7 @@ const styles = StyleSheet.create({
   },
   field: { gap: spacing.sm },
   label: { ...typography.label, textTransform: 'uppercase', letterSpacing: 0.8 },
+  lockedRole: { ...typography.bodyMed, color: colors.text },
   roleRow: { gap: spacing.sm },
   roleChip: {
     padding: spacing.md,
@@ -174,7 +189,6 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   roleChipActive: { borderColor: colors.primary, backgroundColor: colors.primaryLight },
-  roleEmoji: { fontSize: 28 },
   roleChipTitle: { ...typography.bodyMed, color: colors.textMuted },
   roleChipTitleActive: { color: colors.primary },
   roleChipDesc: { ...typography.caption, lineHeight: 18 },

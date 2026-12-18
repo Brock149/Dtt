@@ -5,7 +5,7 @@ import { useAuthStore } from '../stores/authStore';
 import { colors } from '../constants/theme';
 
 function AuthGuard({ children }: { children: React.ReactNode }) {
-  const { initialized, session, profile } = useAuthStore();
+  const { initialized, session, profile, needsOrgSetup } = useAuthStore();
   const segments = useSegments();
   const router = useRouter();
 
@@ -14,18 +14,18 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
 
     const inAuthGroup = segments[0] === 'auth';
     const inSetup = segments[0] === 'setup-profile';
+    const inOrgSetup = segments[0] === 'setup-organization';
 
     if (!session) {
-      // Not signed in → go to login
       if (!inAuthGroup) router.replace('/auth/login');
     } else if (!profile) {
-      // Signed in but no admin profile yet → show setup
       if (!inSetup) router.replace('/setup-profile');
-    } else {
-      // Fully set up → go to main app
-      if (inAuthGroup || inSetup) router.replace('/(tabs)/clients');
+    } else if (needsOrgSetup) {
+      if (!inOrgSetup) router.replace('/setup-organization');
+    } else if (inAuthGroup || inSetup || inOrgSetup) {
+      router.replace('/(tabs)/clients');
     }
-  }, [session, profile, initialized, segments]);
+  }, [session, profile, needsOrgSetup, initialized, segments]);
 
   return <>{children}</>;
 }
@@ -51,6 +51,7 @@ export default function RootLayout() {
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="auth" options={{ headerShown: false }} />
         <Stack.Screen name="setup-profile" options={{ headerShown: false }} />
+        <Stack.Screen name="setup-organization" options={{ headerShown: false }} />
         <Stack.Screen
           name="clients/[id]"
           options={{ title: 'Client Detail', headerBackTitle: 'Clients' }}

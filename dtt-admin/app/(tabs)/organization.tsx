@@ -64,6 +64,7 @@ export default function OrganizationScreen() {
 
     await supabase.from('profiles').update({ clinic_id: data.id }).eq('id', profile.id);
     await fetchProfile(user.id);
+    await useAuthStore.getState().refreshOrgGate();
     setCreating(false);
     setClinicName('');
     setSelectedOrgId(data.id);
@@ -86,6 +87,7 @@ export default function OrganizationScreen() {
     }
 
     if (user) await fetchProfile(user.id);
+    await useAuthStore.getState().refreshOrgGate();
     setJoining(false);
     setJoiningCode('');
     setSelectedOrgId(foundClinic.id);
@@ -115,6 +117,7 @@ export default function OrganizationScreen() {
               return;
             }
             if (user) await fetchProfile(user.id);
+            await useAuthStore.getState().refreshOrgGate();
             void refreshOrgs();
           },
         },
