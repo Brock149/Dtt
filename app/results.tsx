@@ -65,6 +65,13 @@ export default function ResultsScreen() {
 
   return (
     <View style={styles.root}>
+    {showFinale ? (
+      <StandardRewardOverlay
+        plan={finalePlan}
+        onDismiss={() => setShowFinale(false)}
+        onSkip={() => setShowFinale(false)}
+      />
+    ) : (
     <ScrollView
       contentContainerStyle={[styles.container, { minHeight: screenH }]}
       showsVerticalScrollIndicator={false}
@@ -166,12 +173,6 @@ export default function ResultsScreen() {
         </View>
       </View>
     </ScrollView>
-    {showFinale && (
-      <StandardRewardOverlay
-        plan={finalePlan}
-        onDismiss={() => setShowFinale(false)}
-        onSkip={() => setShowFinale(false)}
-      />
     )}
     </View>
   );

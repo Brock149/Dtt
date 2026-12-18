@@ -227,7 +227,8 @@ export function PalStampReveal({
 
   const squadPalSize = Math.min(
     Math.round(short * (reduceMotion ? 0.18 : 0.2)),
-    Math.max(40, Math.floor((width - 24) / (SQUAD.length * JUMP_JOY_DRAW_SCALE)))
+    Math.max(40, Math.floor((width - 24) / (SQUAD.length * JUMP_JOY_DRAW_SCALE))),
+    Math.max(40, Math.floor((height - STAMP_ROW_HEIGHT - 120) / JUMP_JOY_DRAW_SCALE))
   );
 
   return (
@@ -273,12 +274,11 @@ export function PalStampReveal({
               />
             ))}
           </View>
-        </Animated.View>
-      )}
-
-      {rowComplete && (
-        <Animated.View style={[styles.completeWrap, completeStyle]}>
-          <Text style={styles.completeText}>Squad complete!</Text>
+          {rowComplete && (
+            <Animated.View style={[styles.completeWrap, completeStyle]}>
+              <Text style={styles.completeText}>Squad complete!</Text>
+            </Animated.View>
+          )}
         </Animated.View>
       )}
     </View>
@@ -324,7 +324,8 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingBottom: STAMP_ROW_HEIGHT,
+    paddingBottom: STAMP_ROW_HEIGHT + 8,
+    gap: 18,
     overflow: 'visible',
   },
   squadRow: {
@@ -332,11 +333,12 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
     justifyContent: 'center',
     gap: 4,
+    zIndex: 4,
+    paddingBottom: 8,
     overflow: 'visible',
   },
   completeWrap: {
-    position: 'absolute',
-    bottom: STAMP_ROW_HEIGHT + 28,
+    zIndex: 2,
     paddingHorizontal: 14,
     paddingVertical: 7,
     borderRadius: 12,

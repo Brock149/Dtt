@@ -16,6 +16,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { FX_LOTTIE, JUMP_JOY_DRAW_SCALE, pickSpriteAction } from '../../assets/rewards/cast';
 import { REWARD_PALETTE } from '../../assets/rewards/palette';
+import { COLORS } from '../../constants/theme';
 import { SQUAD, type CharacterId } from '../../assets/rewards/castMeta';
 import { TIMING, type RewardPlan } from '../../utils/rewardEngine';
 import { useReduceMotion } from '../../utils/reduceMotion';
@@ -57,8 +58,11 @@ export function StandardRewardOverlay({
   const buddySize = Math.round(leadSize * 0.72);
   const squadPalSize = Math.min(
     Math.round(leadSize * 0.62),
-    Math.max(48, Math.floor((width - 24) / (SQUAD.length * JUMP_JOY_DRAW_SCALE)))
+    Math.max(48, Math.floor((width - 24) / (SQUAD.length * JUMP_JOY_DRAW_SCALE))),
+    // Leave room under the row so the word banner sits below feet/shadows.
+    Math.max(48, Math.floor((height - 168) / JUMP_JOY_DRAW_SCALE))
   );
+  const isSquadFinale = plan.showSquad === true;
 
   // Jump-joy only for now (other dances parked).
   const { leadAction, buddyAction } = useMemo(() => {
@@ -103,13 +107,15 @@ export function StandardRewardOverlay({
               ? 0.1
               : 0.16;
 
-    if (intensity > 0 && showMatchJuice) {
+    if (intensity > 0 && showMatchJuice && !plan.showSquad) {
       vignette.value = withSequence(
         withTiming(intensity, { duration: 140 }),
         withTiming(0, {
           duration: Math.min(900, (plan.centerMilestoneBurst ? 700 : plan.durationMs) * 0.5),
         })
       );
+    } else if (plan.showSquad) {
+      vignette.value = 0;
     }
 
     if (plan.outcome === 'incorrect') {
@@ -196,7 +202,10 @@ export function StandardRewardOverlay({
 
   // Full-screen overlay (no draw-pile padding). Mounted at game root.
   return (
-    <View style={styles.overlay} pointerEvents="box-none">
+    <View
+      style={[styles.overlay, isSquadFinale && styles.squadStage]}
+      pointerEvents="box-none"
+    >
       <View style={StyleSheet.absoluteFill} pointerEvents="none">
         <Animated.View
           style={[
@@ -231,8 +240,8 @@ export function StandardRewardOverlay({
         )}
 
         {showMatchJuice && (
-          <View style={styles.centerColumn}>
-            <View style={styles.duoRow}>
+          <View style={[styles.centerColumn, isSquadFinale && styles.squadColumn]}>
+            <View style={[styles.duoRow, isSquadFinale && styles.squadRow]}>
               {plan.showSquad
                 ? SQUAD.map((id) => (
                     <PalSquadActor
@@ -266,7 +275,13 @@ export function StandardRewardOverlay({
             </View>
 
             {plan.wordPop && (
-              <Animated.View style={[styles.wordWrap, wordStyle]}>
+              <Animated.View
+                style={[
+                  styles.wordWrap,
+                  isSquadFinale && styles.squadWordWrap,
+                  wordStyle,
+                ]}
+              >
                 <Text
                   style={[
                     styles.word,
@@ -333,6 +348,9 @@ const styles = StyleSheet.create({
     zIndex: 1000,
     overflow: 'visible',
   },
+  squadStage: {
+    backgroundColor: COLORS.background,
+  },
   vignette: {
     ...StyleSheet.absoluteFillObject,
   },
@@ -350,6 +368,14 @@ const styles = StyleSheet.create({
     gap: 8,
     overflow: 'visible',
   },
+  squadColumn: {
+    paddingBottom: 20,
+    gap: 22,
+  },
+  squadRow: {
+    zIndex: 4,
+    paddingBottom: 10,
+  },
   wordWrap: {
     zIndex: 6,
     marginTop: 4,
@@ -359,6 +385,10 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,253,249,0.92)',
     borderWidth: 3,
     borderColor: '#1B4332',
+  },
+  squadWordWrap: {
+    zIndex: 2,
+    marginTop: 0,
   },
   word: {
     fontWeight: '900',

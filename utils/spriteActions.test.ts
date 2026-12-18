@@ -9,6 +9,7 @@ import {
   SQUAD,
 } from '../assets/rewards/castMeta';
 import { TIMING } from './rewardEngine';
+import { makeSessionFinalePlan } from './rewardFinale';
 
 describe('jump-joy playback', () => {
   it('plays faster loops without changing celebration hold timers', () => {
@@ -18,6 +19,8 @@ describe('jump-joy playback', () => {
     expect(TIMING.independentCap).toBe(2200);
     expect(TIMING.milestoneBurstMs).toBe(1400);
     expect(TIMING.presentMatchFirstMs).toBe(2000);
+    expect(makeSessionFinalePlan().durationMs).toBe(3400);
+    expect(makeSessionFinalePlan().showSquad).toBe(true);
   });
 });
 
