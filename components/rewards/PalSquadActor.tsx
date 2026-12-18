@@ -222,9 +222,12 @@ export function PalSquadActor({
 
   const drawSize = PixelRatio.roundToNearestPixel(size);
   const jumpZoom = resolvedAction === 'cheer-jump' && still == null;
+  // Grow the layout box with the sprite. Android clips children that paint
+  // outside their parent, which cut off feet/shadows when the sprite overflowed.
   const spriteDraw = jumpZoom
     ? PixelRatio.roundToNearestPixel(size * JUMP_JOY_DRAW_SCALE)
     : drawSize;
+  const boxSize = spriteDraw;
 
   if (still) {
     return (
@@ -241,14 +244,14 @@ export function PalSquadActor({
   }
 
   return (
-    <Animated.View style={[styles.wrap, { width: drawSize, height: drawSize }, animStyle]}>
+    <Animated.View style={[styles.wrap, { width: boxSize, height: boxSize }, animStyle]}>
       {!hasBakedShadow(character, resolvedAction) && (
         <View
           style={[
             styles.shadow,
             {
               width: spriteDraw * 0.55,
-              bottom: drawSize * 0.04,
+              bottom: boxSize * 0.04,
             },
           ]}
         />

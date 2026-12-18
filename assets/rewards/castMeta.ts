@@ -68,8 +68,8 @@ export const SPRITE_FRAME_COUNT = 20;
 /** Jump-joy playback fps. Faster loops; celebration overlay timers stay the same. */
 export const SPRITE_FPS = 18;
 /**
- * On-screen zoom for jump-joy pals. Layout box stays `size`; the sprite draws
- * larger from the feet so baked shadows stay on the same ground line.
+ * On-screen zoom for jump-joy pals. The actor box grows with the sprite so
+ * Android does not clip feet or baked shadows.
  */
 export const JUMP_JOY_DRAW_SCALE = 1.45;
 

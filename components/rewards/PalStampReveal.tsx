@@ -9,7 +9,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import { type CharacterId } from '../../assets/rewards/cast';
+import { JUMP_JOY_DRAW_SCALE, type CharacterId } from '../../assets/rewards/cast';
 import { SQUAD } from '../../assets/rewards/castMeta';
 import { getStampSlotCenter } from '../../utils/stampSlotLayout';
 import { ConfettiCannons } from './ConfettiCannons';
@@ -50,6 +50,7 @@ export function PalStampReveal({
   const short = Math.min(width, height);
   // Same ballpark as StandardRewardOverlay lead (~0.38); stay clearly huge vs stamp.
   const size = Math.round(short * 0.42);
+  const jumpDrawSize = Math.round(size * JUMP_JOY_DRAW_SCALE);
   const rootRef = useRef<RNView | null>(null);
   const [frozen, setFrozen] = useState(false);
 
@@ -88,7 +89,7 @@ export function PalStampReveal({
     /** Full squad jump + confetti beat after the last stamp lands. */
     const squadHoldMs = rowComplete ? (reduceMotion ? 700 : 2200) : 0;
     const completeHoldMs = rowComplete ? (reduceMotion ? 400 : 900) : 0;
-    const landScale = Math.max(0.18, STAMP_SLOT_SIZE / size);
+    const landScale = Math.max(0.18, STAMP_SLOT_SIZE / jumpDrawSize);
 
     let landTimer: ReturnType<typeof setTimeout> | null = null;
     let doneTimer: ReturnType<typeof setTimeout> | null = null;
@@ -198,7 +199,7 @@ export function PalStampReveal({
       if (freezeTimer) clearTimeout(freezeTimer);
       if (squadTimer) clearTimeout(squadTimer);
     };
-  }, [character, rowComplete, reduceMotion, height, width, size]);
+  }, [character, rowComplete, reduceMotion, height, width, size, jumpDrawSize]);
 
   const palStyle = useAnimatedStyle(() => ({
     opacity: opacity.value,
@@ -224,7 +225,10 @@ export function PalStampReveal({
     transform: [{ scale: 0.88 + squadOpacity.value * 0.12 }],
   }));
 
-  const squadPalSize = Math.round(short * (reduceMotion ? 0.18 : 0.2));
+  const squadPalSize = Math.min(
+    Math.round(short * (reduceMotion ? 0.18 : 0.2)),
+    Math.max(40, Math.floor((width - 24) / (SQUAD.length * JUMP_JOY_DRAW_SCALE)))
+  );
 
   return (
     <View ref={rootRef} style={styles.root} pointerEvents="none" collapsable={false}>
@@ -236,7 +240,7 @@ export function PalStampReveal({
       )}
 
       {!showSquad && (
-        <Animated.View style={[styles.palWrap, { width: size, height: size }, palStyle]}>
+        <Animated.View style={[styles.palWrap, { width: jumpDrawSize, height: jumpDrawSize }, palStyle]}>
           <PalSquadActor
             character={character}
             size={size}

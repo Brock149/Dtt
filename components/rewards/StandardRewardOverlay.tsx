@@ -14,7 +14,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import { FX_LOTTIE, pickSpriteAction } from '../../assets/rewards/cast';
+import { FX_LOTTIE, JUMP_JOY_DRAW_SCALE, pickSpriteAction } from '../../assets/rewards/cast';
 import { REWARD_PALETTE } from '../../assets/rewards/palette';
 import { SQUAD, type CharacterId } from '../../assets/rewards/castMeta';
 import { TIMING, type RewardPlan } from '../../utils/rewardEngine';
@@ -55,6 +55,10 @@ export function StandardRewardOverlay({
   const short = Math.min(width, height);
   const leadSize = Math.round(short * (plan.characterScale || 0.38));
   const buddySize = Math.round(leadSize * 0.72);
+  const squadPalSize = Math.min(
+    Math.round(leadSize * 0.62),
+    Math.max(48, Math.floor((width - 24) / (SQUAD.length * JUMP_JOY_DRAW_SCALE)))
+  );
 
   // Jump-joy only for now (other dances parked).
   const { leadAction, buddyAction } = useMemo(() => {
@@ -234,7 +238,7 @@ export function StandardRewardOverlay({
                     <PalSquadActor
                       key={id}
                       character={id}
-                      size={Math.round(leadSize * 0.62)}
+                      size={squadPalSize}
                       action={leadAction}
                       celebration
                     />
