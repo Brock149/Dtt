@@ -1,6 +1,10 @@
 import { create } from 'zustand';
 import { Session, User } from '@supabase/supabase-js';
-import { supabase } from '../utils/supabase';
+import {
+  clearLocalAuthSession,
+  isStaleRefreshTokenError,
+  supabase,
+} from '../utils/supabase';
 
 interface AuthState {
   user: User | null;
@@ -18,6 +22,17 @@ interface AuthState {
   signOut: () => Promise<void>;
 }
 
+function signedOutState(
+  extras: Partial<Pick<AuthState, 'loading' | 'initialized' | 'isGuest'>> = {},
+) {
+  return {
+    user: null as User | null,
+    session: null as Session | null,
+    isGuest: false,
+    ...extras,
+  };
+}
+
 export const useAuthStore = create<AuthState>((set) => ({
   user: null,
   session: null,
@@ -27,25 +42,37 @@ export const useAuthStore = create<AuthState>((set) => ({
 
   initialize: async () => {
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      set({
-        session,
-        user: session?.user ?? null,
-        isGuest: false,
-        loading: false,
-        initialized: true,
-      });
+      const {
+        data: { session },
+        error,
+      } = await supabase.auth.getSession();
 
-      supabase.auth.onAuthStateChange((_event, session) => {
+      if (error && isStaleRefreshTokenError(error)) {
+        await clearLocalAuthSession();
+        set(signedOutState({ loading: false, initialized: true }));
+      } else {
         set({
           session,
           user: session?.user ?? null,
+          isGuest: false,
+          loading: false,
+          initialized: true,
+        });
+      }
+
+      supabase.auth.onAuthStateChange((_event, nextSession) => {
+        set({
+          session: nextSession,
+          user: nextSession?.user ?? null,
           // Real auth always clears guest marketing mode.
-          ...(session ? { isGuest: false } : {}),
+          ...(nextSession ? { isGuest: false } : {}),
         });
       });
-    } catch {
-      set({ loading: false, initialized: true });
+    } catch (err) {
+      if (isStaleRefreshTokenError(err)) {
+        await clearLocalAuthSession();
+      }
+      set(signedOutState({ loading: false, initialized: true }));
     }
   },
 
@@ -68,6 +95,6 @@ export const useAuthStore = create<AuthState>((set) => ({
 
   signOut: async () => {
     await supabase.auth.signOut();
-    set({ user: null, session: null, isGuest: false });
+    set(signedOutState());
   },
 }));
