@@ -28,9 +28,10 @@ import type { CharacterId } from '../assets/rewards/castMeta';
 import { loadSounds, unloadSounds, SoundId } from '../utils/sound';
 import { prefetchRewardAssets } from '../utils/prefetchRewards';
 import { playRewardFeedback } from '../utils/rewards';
-import { classifyOutcome, PARTY_METER_CAPACITY, type RewardPlan } from '../utils/rewardEngine';
+import { classifyOutcome, type RewardPlan } from '../utils/rewardEngine';
 import {
   consumeRewardPlan,
+  getTokenCapacity,
   getEdgeFireLevel,
   getRewardTokens,
 } from '../utils/rewardSession';
@@ -64,9 +65,11 @@ export default function GameScreen() {
     exampleCards, drawPile, currentDrawIndex, matchedIds, fadedCardIds,
     gameComplete, numberOfPairs, gameMode,
     totalCorrect, totalIncorrect, currentStreak, infiniteConfig, showLabels,
+    partyMeterCapacity,
     isShuffling, attemptMatch, advanceToNextCard, completeShuffle, endShuffle,
     clearResult, resetGame, profileId, logPresentOpen, completePendingSession,
   } = useGameStore();
+  const meterCapacity = partyMeterCapacity || getTokenCapacity();
 
   const cardRefs   = useRef<Record<string, React.Component | null>>({});
   const cardRects  = useRef<Record<string, AbsoluteRect>>({});
@@ -433,7 +436,12 @@ export default function GameScreen() {
       >
         <View style={styles.hudLeft}>
           <Text style={styles.hudLabel}>⭐ Party meter</Text>
-          <PartyMeter filled={tokenCount} pop={meterPop} trackWidth={meterTrackW} />
+          <PartyMeter
+            filled={tokenCount}
+            capacity={meterCapacity}
+            pop={meterPop}
+            trackWidth={meterTrackW}
+          />
         </View>
         <View style={styles.hudRight}>
           {currentStreak >= 3 && (
@@ -443,7 +451,7 @@ export default function GameScreen() {
             </View>
           )}
           <Text style={styles.starsCount}>
-            {tokenCount} of {PARTY_METER_CAPACITY}
+            {tokenCount} of {meterCapacity}
           </Text>
         </View>
       </View>

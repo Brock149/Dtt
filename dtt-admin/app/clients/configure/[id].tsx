@@ -55,6 +55,7 @@ const SHARE_OPTIONS: { value: ShareScope; label: string; hint: string }[] = [
 const PAIR_OPTIONS       = [2, 3, 4, 5, 6, 8, 10] as const;
 const CARDS_LEFT_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 const INFINITE_GOALS     = [5, 10, 15, 20, 25, 30] as const;
+const CORRECTS_TO_GIFT   = [3, 5, 8, 10, 15, 20] as const;
 
 function maxAllowedPairs(cardCount: number): number {
   const allowed = PAIR_OPTIONS.filter((n) => n <= cardCount);
@@ -164,6 +165,28 @@ function SettingsForm({
           </View>
         </View>
       )}
+
+      {/* Gift / silhouette fill */}
+      <View style={fs.section}>
+        <Text style={fs.label}>Corrects Before Gift</Text>
+        <Text style={fs.hint}>
+          How many first-try correct answers fill the Party meter and open the gift box (fills one Pal silhouette). Default is 10.
+        </Text>
+        <View style={fs.chips}>
+          {CORRECTS_TO_GIFT.map((n) => (
+            <TouchableOpacity
+              key={n}
+              style={[fs.chip, (settings.corrects_to_gift ?? 10) === n && fs.chipOn]}
+              onPress={() => onChange('corrects_to_gift', n)}
+              activeOpacity={0.7}
+            >
+              <Text style={[fs.chipText, (settings.corrects_to_gift ?? 10) === n && fs.chipTextOn]}>
+                {n}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      </View>
 
       {/* Cards left */}
       <View style={fs.section}>
@@ -765,6 +788,7 @@ function PresetCard({
           <Text style={card.meta}>
             {cfg.game_mode === 'infinite' ? '∞ Infinite' : '▶ Standard'}
             {'  ·  '}{cfg.num_pairs} pairs
+            {'  ·  '}gift @{cfg.corrects_to_gift ?? 10}
             {cfg.messy ? '  ·  🌀 Messy' : ''}
             {cfg.shuffle ? '  ·  🔀 Shuffle' : ''}
             {cfg.dataset_id ? '  ·  🗂️ Custom set' : ''}

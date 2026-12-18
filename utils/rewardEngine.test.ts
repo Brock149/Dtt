@@ -80,6 +80,11 @@ describe('applyTokenGain (Party meter)', () => {
     expect(exchange.exchanged).toBe(true);
     expect(exchange.tokens).toBe(0);
   });
+
+  it('respects a custom capacity (preset corrects_to_gift)', () => {
+    expect(applyTokenGain(2, 3).exchanged).toBe(true);
+    expect(applyTokenGain(1, 3).exchanged).toBe(false);
+  });
 });
 
 describe('planReward Party Arcade', () => {

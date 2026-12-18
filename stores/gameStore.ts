@@ -9,7 +9,8 @@ import {
   persistPendingFinalize,
   persistUnsyncedEvent,
 } from '../utils/sync';
-import { resetRewardSession } from '../utils/rewardSession';
+import { resetRewardSession, setTokenCapacity } from '../utils/rewardSession';
+import { normalizeCorrectsToGift, PARTY_METER_CAPACITY } from '../utils/rewardEngine';
 
 export interface ExampleCard {
   definition: CardDefinition;
@@ -40,6 +41,8 @@ export interface LockedAdminConfig {
   cards_left_after_incorrect: number;
   step_down_on_repeat_miss?: boolean;
   infinite_goal: number;
+  /** First-try corrects that fill the Party meter / open the gift. Default 10. */
+  corrects_to_gift?: number;
 }
 
 interface GameState {
@@ -58,6 +61,8 @@ interface GameState {
   activePresetName: string | null;
   gameMode: GameMode;
   infiniteConfig: InfiniteConfig;
+  /** First-try corrects to open gift / fill silhouette (from preset). */
+  partyMeterCapacity: number;
 
   exampleCards: ExampleCard[];
   drawPile: DrawCard[];
@@ -301,6 +306,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   activePresetName: null,
   gameMode: 'standard' as GameMode,
   infiniteConfig: { targetCorrect: 20, maxIncorrect: 5 },
+  partyMeterCapacity: PARTY_METER_CAPACITY,
 
   exampleCards: [],
   drawPile: [],
@@ -366,7 +372,11 @@ export const useGameStore = create<GameState>((set, get) => ({
     const numberOfPairs = customCards.length > 0
       ? Math.min(requestedPairs, customCards.length)
       : requestedPairs;
+    const partyMeterCapacity = normalizeCorrectsToGift(
+      config.corrects_to_gift ?? PARTY_METER_CAPACITY
+    );
     // Session length comes from DTT Admin preset only (infinite_goal / game_mode).
+    setTokenCapacity(partyMeterCapacity);
     set({
       gameMode: config.game_mode ?? 'standard',
       numberOfPairs,
@@ -385,6 +395,7 @@ export const useGameStore = create<GameState>((set, get) => ({
         targetCorrect: config.infinite_goal ?? 20,
         maxIncorrect: 5,
       },
+      partyMeterCapacity,
     });
   },
 
@@ -393,7 +404,9 @@ export const useGameStore = create<GameState>((set, get) => ({
     const {
       themeId, customDatasetId, customCards, numberOfPairs, messy, fadePercentage,
       profileId, gameMode, shuffleMode, activePresetId, activePresetName,
+      partyMeterCapacity,
     } = get();
+    setTokenCapacity(partyMeterCapacity);
 
     const mode = gameMode;
 

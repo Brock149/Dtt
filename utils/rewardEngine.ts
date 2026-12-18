@@ -158,11 +158,21 @@ export interface PlanInput {
   streakAfter: number;
   tokensBefore: number;
   lastTwo: readonly CharacterId[];
+  /** First-try corrects that fill the Party meter / open the gift. Default 10. */
+  capacity?: number;
   random?: () => number;
+}
+
+/** Clamp Admin preset `corrects_to_gift` to a playable meter size. */
+export function normalizeCorrectsToGift(value: unknown): number {
+  const n = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(n) || n < 1) return PARTY_METER_CAPACITY;
+  return Math.min(50, Math.floor(n));
 }
 
 export function planReward(input: PlanInput): RewardPlan {
   const random = input.random ?? Math.random;
+  const capacity = normalizeCorrectsToGift(input.capacity ?? PARTY_METER_CAPACITY);
 
   if (input.outcome === 'incorrect') {
     return {
@@ -224,7 +234,7 @@ export function planReward(input: PlanInput): RewardPlan {
 
   const { lead, variant, nextLastTwo } = pickJumpDuo(input.lastTwo, random);
   const milestone = resolveStreakMilestone(input.streakAfter);
-  const tokenResult = applyTokenGain(input.tokensBefore);
+  const tokenResult = applyTokenGain(input.tokensBefore, capacity);
   // Pitch climb disabled — every correct uses default pitch.
   const pitchSemitones = 0;
   // Meter-full still gets a normal first-try celebrate; Present is a bonus after.
