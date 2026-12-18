@@ -1,19 +1,19 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import { Image, PixelRatio, Platform, StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
   cancelAnimation,
-  runOnJS,
-  useAnimatedReaction,
   useAnimatedStyle,
   useSharedValue,
   withRepeat,
   withSequence,
   withSpring,
   withTiming,
+  type SharedValue,
 } from 'react-native-reanimated';
 import {
   JUMP_JOY_DRAW_SCALE,
+  jumpJoyBodyScale,
   PAL_SQUAD_IMAGES,
   PAL_SPRITE_FRAMES,
   SPRITE_FPS,
@@ -48,13 +48,61 @@ const androidImgProps =
     ? ({ resizeMethod: 'scale' as const, fadeDuration: 0 } as const)
     : null;
 
+const AnimatedImage = Animated.createAnimatedComponent(Image);
+
+/**
+ * One mounted frame. Opacity is driven on the UI thread so the 18 fps loop
+ * does not wait on a React setState for every picture.
+ */
+const FrameLayer = React.memo(function FrameLayer({
+  src,
+  index,
+  count,
+  progress,
+  drawSize,
+  reduceMotion,
+}: {
+  src: FrameMod;
+  index: number;
+  count: number;
+  progress: SharedValue<number>;
+  drawSize: number;
+  reduceMotion: boolean;
+}) {
+  const style = useAnimatedStyle(() => {
+    if (reduceMotion || count < 2) {
+      return { opacity: index === 0 ? 1 : 0 };
+    }
+    const current = Math.floor(progress.value) % Math.max(1, count);
+    return { opacity: current === index ? 1 : 0 };
+  }, [count, index, reduceMotion]);
+
+  return (
+    <AnimatedImage
+      source={src}
+      style={[
+        styles.buf,
+        {
+          width: drawSize,
+          height: drawSize,
+        },
+        style,
+      ]}
+      resizeMode="contain"
+      {...androidImgProps}
+      accessibilityElementsHidden={index !== 0}
+      importantForAccessibility={index === 0 ? 'yes' : 'no-hide-descendants'}
+    />
+  );
+});
+
 /**
  * Fixed-source frame bank: every frame Image mounts once with stable `require()`
  * sources. Only opacity flips — no remount, no source swap, no per-frame
  * native load callbacks. Sharpness matches build 31 discrete frames.
  * Frames play in list order at SPRITE_FPS and loop; banks may have any length.
  */
-function FixedSourceFrameBank({
+const FixedSourceFrameBank = React.memo(function FixedSourceFrameBank({
   frames,
   drawSize,
   frozen,
@@ -69,7 +117,6 @@ function FixedSourceFrameBank({
 }) {
   const count = frames.length;
   const progress = useSharedValue(0);
-  const [frame, setFrame] = useState(0);
 
   // Warm-decode every frame once up front (not on the animation tick).
   useEffect(() => {
@@ -86,7 +133,6 @@ function FixedSourceFrameBank({
     if (reduceMotion || count < 2) {
       cancelAnimation(progress);
       progress.value = 0;
-      setFrame(0);
       return;
     }
     if (frozen) {
@@ -105,52 +151,32 @@ function FixedSourceFrameBank({
     );
   }, [reduceMotion, frozen, count, progress, frames]);
 
-  useAnimatedReaction(
-    () => Math.floor(progress.value) % Math.max(1, count),
-    (current, previous) => {
-      if (current !== previous) {
-        runOnJS(setFrame)(current);
-      }
-    },
-    [count]
-  );
-
-  const visible = reduceMotion || count === 0 ? 0 : frame % count;
-
   return (
     <View
       style={{ width: drawSize, height: drawSize, overflow: 'visible' }}
       accessibilityLabel={label}
     >
       {frames.map((src, i) => (
-        <Image
+        <FrameLayer
           key={i}
-          source={src}
-          style={[
-            styles.buf,
-            {
-              width: drawSize,
-              height: drawSize,
-              opacity: i === visible ? 1 : 0,
-            },
-          ]}
-          resizeMode="contain"
-          {...androidImgProps}
-          // Never change `source` after mount — key is stable index.
-          accessibilityElementsHidden={i !== visible}
-          importantForAccessibility={i === visible ? 'yes' : 'no-hide-descendants'}
+          src={src}
+          index={i}
+          count={count}
+          progress={progress}
+          drawSize={drawSize}
+          reduceMotion={reduceMotion}
         />
       ))}
     </View>
   );
-}
+});
 
 /**
  * Pal Squad actor — fixed-source 512px frame bank (SPRITE_FPS).
  * Jump-joy draws at JUMP_JOY_DRAW_SCALE from the feet so pals read larger
  * without moving the baked shadow. Still PNGs only for fixedPose (good_try).
  */
-export function PalSquadActor({
+export const PalSquadActor = React.memo(function PalSquadActor({
   character,
   size,
   action,
@@ -225,7 +251,9 @@ export function PalSquadActor({
   // Grow the layout box with the sprite. Android clips children that paint
   // outside their parent, which cut off feet/shadows when the sprite overflowed.
   const spriteDraw = jumpZoom
-    ? PixelRatio.roundToNearestPixel(size * JUMP_JOY_DRAW_SCALE)
+    ? PixelRatio.roundToNearestPixel(
+        size * JUMP_JOY_DRAW_SCALE * jumpJoyBodyScale(character)
+      )
     : drawSize;
   const boxSize = spriteDraw;
 
@@ -265,7 +293,7 @@ export function PalSquadActor({
       />
     </Animated.View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   wrap: {

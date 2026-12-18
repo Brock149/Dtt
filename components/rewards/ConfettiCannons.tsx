@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import LottieView from 'lottie-react-native';
 import Animated, {
@@ -34,6 +34,7 @@ function Piece({
   endY,
   duration,
   round,
+  active,
 }: {
   delay: number;
   color: string;
@@ -44,14 +45,19 @@ function Piece({
   endY: number;
   duration: number;
   round: boolean;
+  active: boolean;
 }) {
   const t = useSharedValue(0);
   useEffect(() => {
+    if (!active) {
+      t.value = 0;
+      return;
+    }
     t.value = withDelay(
       delay,
       withTiming(1, { duration, easing: Easing.out(Easing.cubic) })
     );
-  }, []);
+  }, [active, delay, duration, t]);
   const style = useAnimatedStyle(() => ({
     opacity: Math.max(0, 1 - t.value * 1.05),
     transform: [
@@ -83,6 +89,8 @@ interface ConfettiCannonsProps {
   count: number;
   durationMs: number;
   showLottieCannons?: boolean;
+  /** Mount pieces early, but hold the burst until the party is on screen. */
+  active?: boolean;
 }
 
 /** Full-width confetti from both bottom corners + optional Lottie cannons. */
@@ -90,6 +98,7 @@ export function ConfettiCannons({
   count,
   durationMs,
   showLottieCannons = true,
+  active = true,
 }: ConfettiCannonsProps) {
   const { width, height } = useWindowDimensions();
   const n = Math.min(90, Math.max(40, count));
@@ -120,20 +129,44 @@ export function ConfettiCannons({
   }, [n, durationMs, width, height]);
 
   const cannonSize = Math.min(width * 0.55, 320);
+  const leftCannon = useRef<LottieView>(null);
+  const rightCannon = useRef<LottieView>(null);
+
+  useEffect(() => {
+    if (!showLottieCannons) return;
+    if (!active) {
+      leftCannon.current?.reset();
+      rightCannon.current?.reset();
+      return;
+    }
+    leftCannon.current?.play();
+    rightCannon.current?.play();
+  }, [active, showLottieCannons]);
 
   return (
     <View style={styles.wrap} pointerEvents="none">
       {showLottieCannons && (
         <>
           <LottieView
+            ref={leftCannon}
             source={FX_LOTTIE.confetti_cannon}
-            autoPlay
+            autoPlay={active}
             loop={false}
-            style={[styles.cannon, { width: cannonSize, height: cannonSize, left: -40, bottom: -20 }]}
+            style={[
+              styles.cannon,
+              {
+                width: cannonSize,
+                height: cannonSize,
+                left: -40,
+                bottom: -20,
+                opacity: active ? 1 : 0,
+              },
+            ]}
           />
           <LottieView
+            ref={rightCannon}
             source={FX_LOTTIE.confetti_cannon}
-            autoPlay
+            autoPlay={active}
             loop={false}
             style={[
               styles.cannon,
@@ -142,6 +175,7 @@ export function ConfettiCannons({
                 height: cannonSize,
                 right: -40,
                 bottom: -20,
+                opacity: active ? 1 : 0,
                 transform: [{ scaleX: -1 }],
               },
             ]}
@@ -149,7 +183,7 @@ export function ConfettiCannons({
         </>
       )}
       {pieces.map((p) => (
-        <Piece key={p.id} {...p} />
+        <Piece key={p.id} {...p} active={active} />
       ))}
     </View>
   );

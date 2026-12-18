@@ -72,6 +72,23 @@ export const SPRITE_FPS = 18;
  * The actor box grows with the sprite so Android does not clip feet or shadows.
  */
 export const JUMP_JOY_DRAW_SCALE = 1.8125;
+/**
+ * Jump frames share a 512 canvas, but each Pal's body fills a different
+ * amount of that canvas. These multipliers bring every standing body up to
+ * Zoom's size. Zoom stays at 1 so the current large draw does not shrink.
+ */
+export const JUMP_JOY_BODY_SCALE: Record<CharacterId, number> = {
+  zoom: 1,
+  pop: 1.237,
+  gigi: 1.376,
+  boba: 1.31,
+  wiggle: 1.131,
+};
+export const JUMP_JOY_BODY_SCALE_MAX = 1.376;
+
+export function jumpJoyBodyScale(character: CharacterId): number {
+  return JUMP_JOY_BODY_SCALE[character] ?? 1;
+}
 
 /** Banks whose frames already include a ground shadow (actor skips its own). */
 const BAKED_SHADOW_BANKS: ReadonlySet<string> = new Set([

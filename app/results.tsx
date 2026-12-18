@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View, Pressable, ScrollView, useWindowDimensions } from 'react-native';
 import { useRouter } from 'expo-router';
 import { COLORS, SPACING, FONT_SIZE, BORDER_RADIUS } from '../constants/theme';
@@ -6,6 +6,7 @@ import { useAuthStore } from '../stores/authStore';
 import { useGameStore } from '../stores/gameStore';
 import { GUEST_LOCKED_CONFIG, GUEST_PRESET_NAME } from '../constants/guestPlay';
 import { StandardRewardOverlay } from '../components/rewards/StandardRewardOverlay';
+import { JumpJoyWarmup } from '../components/rewards/JumpJoyWarmup';
 import { playRewardFeedback } from '../utils/rewards';
 import { makeSessionFinalePlan } from '../utils/rewardFinale';
 
@@ -24,9 +25,13 @@ export default function ResultsScreen() {
     numberOfPairs, effectiveDeckSize, attempts, correctFirstTry,
     totalCorrect, totalIncorrect, longestStreak, gameMode,
     startGame, resetGame, applyLockedConfig, setProfileId, setActivePreset,
+    sessionFinalePlayed,
   } = useGameStore();
-  const [showFinale, setShowFinale] = useState(true);
-  const finalePlan = makeSessionFinalePlan();
+  const [showFinale, setShowFinale] = useState(
+    () => !useGameStore.getState().sessionFinalePlayed
+  );
+  const finalePlanRef = useRef(makeSessionFinalePlan());
+  const finalePlan = finalePlanRef.current;
 
   const deckSize = gameMode === 'infinite' ? totalCorrect + totalIncorrect : (effectiveDeckSize || numberOfPairs);
   const stars = gameMode === 'infinite'
@@ -35,8 +40,9 @@ export default function ResultsScreen() {
   const compact = screenH < 500;
 
   useEffect(() => {
+    if (sessionFinalePlayed) return;
     void playRewardFeedback(finalePlan);
-  }, []);
+  }, [finalePlan, sessionFinalePlayed]);
 
   const handlePlayAgain = () => {
     if (isGuest) {
@@ -65,7 +71,8 @@ export default function ResultsScreen() {
 
   return (
     <View style={styles.root}>
-    {showFinale ? (
+    {!sessionFinalePlayed && <JumpJoyWarmup />}
+    {showFinale && !sessionFinalePlayed ? (
       <StandardRewardOverlay
         plan={finalePlan}
         onDismiss={() => setShowFinale(false)}

@@ -10,6 +10,7 @@ import {
   findNodeHandle,
   UIManager,
   AppState,
+  unstable_batchedUpdates,
   type AppStateStatus,
 } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -23,12 +24,19 @@ import { FeedbackOverlay } from '../components/FeedbackOverlay';
 import { PartyMeter } from '../components/rewards/PartyMeter';
 import { EdgeFire, EDGE_FIRE_SAFE_INSET } from '../components/rewards/EdgeFire';
 import { StampRow, STAMP_ROW_HEIGHT } from '../components/rewards/StampRow';
+import { JumpJoyWarmup } from '../components/rewards/JumpJoyWarmup';
+import { PalSquadActor } from '../components/rewards/PalSquadActor';
+import { ConfettiCannons } from '../components/rewards/ConfettiCannons';
+import LottieView from 'lottie-react-native';
+import { FX_LOTTIE } from '../assets/rewards/cast';
 import { rewardConfig } from '../assets/rewards/config';
-import type { CharacterId } from '../assets/rewards/castMeta';
+import { JUMP_JOY_BODY_SCALE_MAX, JUMP_JOY_DRAW_SCALE, SQUAD, type CharacterId } from '../assets/rewards/castMeta';
+import { useReduceMotion } from '../utils/reduceMotion';
 import { loadSounds, unloadSounds, SoundId } from '../utils/sound';
 import { prefetchRewardAssets } from '../utils/prefetchRewards';
 import { playRewardFeedback } from '../utils/rewards';
 import { classifyOutcome, type RewardPlan } from '../utils/rewardEngine';
+import { makeSessionFinalePlan } from '../utils/rewardFinale';
 import {
   consumeRewardPlan,
   getTokenCapacity,
@@ -68,6 +76,7 @@ export default function GameScreen() {
     partyMeterCapacity,
     isShuffling, attemptMatch, advanceToNextCard, completeShuffle, endShuffle,
     clearResult, resetGame, profileId, logPresentOpen, completePendingSession,
+    endOnStampRowComplete, markSessionFinalePlayed,
   } = useGameStore();
   const meterCapacity = partyMeterCapacity || getTokenCapacity();
 
@@ -84,8 +93,12 @@ export default function GameScreen() {
   const pendingRowCompleteRef = useRef(false);
   /** Defer next-trial card swap until celebration ends (avoid mid-juice shuffle). */
   const pendingAdvanceRef = useRef(false);
+  const clearRewardOverlayRef = useRef<() => void>(() => undefined);
+  const finaleNavDoneRef = useRef(false);
 
   const [activePlan, setActivePlan] = useState<RewardPlan | null>(null);
+  const activePlanRef = useRef<RewardPlan | null>(null);
+  activePlanRef.current = activePlan;
   const [tokenCount, setTokenCount] = useState(getRewardTokens());
   const [meterPop, setMeterPop] = useState(false);
   const [edgeFire, setEdgeFire] = useState(getEdgeFireLevel());
@@ -97,6 +110,18 @@ export default function GameScreen() {
   const [pendingRowComplete, setPendingRowComplete] = useState(false);
   /** Brief slam sparkle on the slot that just filled. */
   const [slamStampId, setSlamStampId] = useState<CharacterId | null>(null);
+  /** Last stamp landed: put the five pals on stage before the stamp overlay leaves. */
+  const [finaleStageReady, setFinaleStageReady] = useState(false);
+  /** Confetti waits one frame so the five pals can paint first. */
+  const [finaleFxReady, setFinaleFxReady] = useState(false);
+  /** Cream cover after the dance so results does not slide over jumping pals. */
+  const [finaleHold, setFinaleHold] = useState(false);
+  const finaleStageReadyRef = useRef(false);
+  const finaleStartedRef = useRef(false);
+  const finaleEndingRef = useRef(false);
+  const finaleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const finaleNavTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const reduceMotion = useReduceMotion();
   const dragging = interaction.dragging;
   const dragEpoch = interaction.dragEpoch;
 
@@ -118,6 +143,8 @@ export default function GameScreen() {
       if (advanceTimer.current) clearTimeout(advanceTimer.current);
       if (dismissTimer.current) clearTimeout(dismissTimer.current);
       if (snapTimer.current) clearTimeout(snapTimer.current);
+      if (finaleTimer.current) clearTimeout(finaleTimer.current);
+      if (finaleNavTimer.current) clearTimeout(finaleNavTimer.current);
     };
   }, [soundPref]);
 
@@ -253,15 +280,90 @@ export default function GameScreen() {
     }
   }, [advanceToNextCard, clearResult, completePendingSession]);
 
+  const beginSessionFinale = useCallback(() => {
+    if (finaleStartedRef.current || activePlanRef.current?.showSquad === true) {
+      return;
+    }
+    finaleStartedRef.current = true;
+    finaleStageReadyRef.current = true;
+    const finale = makeSessionFinalePlan();
+    // Pals and AWESOME are already mounted. Reveal them first.
+    // Do not unmount the stamp overlay or start confetti on this turn.
+    unstable_batchedUpdates(() => {
+      setFinaleStageReady(true);
+      setFinaleFxReady(false);
+      setFinaleHold(false);
+      setSlamStampId(null);
+    });
+    void playRewardFeedback(finale);
+    requestAnimationFrame(() => {
+      setFinaleFxReady(true);
+      requestAnimationFrame(() => {
+        if (finaleTimer.current) clearTimeout(finaleTimer.current);
+        finaleTimer.current = setTimeout(() => {
+          clearRewardOverlayRef.current();
+        }, finale.durationMs);
+      });
+    });
+  }, []);
+
   const clearRewardOverlay = useCallback(() => {
-    // Full Pokedex row → bigger payoff already played; reset silhouettes for next cycle
-    // (or end the session when guest / preset asks to finish on all patches filled).
-    if (pendingRowCompleteRef.current) {
-      const endOnStamps = useGameStore.getState().endOnStampRowComplete;
-      if (endOnStamps) {
+    const plan = activePlanRef.current;
+    const rowDone = pendingRowCompleteRef.current;
+    const endOnStamps = useGameStore.getState().endOnStampRowComplete;
+    // Once the one all-5 party has started, the next dismiss ends it.
+    // Do not treat that as a leftover stamp callback.
+    if (finaleStartedRef.current) {
+      if (finaleEndingRef.current) return;
+      finaleEndingRef.current = true;
+      if (finaleTimer.current) {
+        clearTimeout(finaleTimer.current);
+        finaleTimer.current = null;
+      }
+      finaleStageReadyRef.current = false;
+      unstable_batchedUpdates(() => {
+        setFinaleStageReady(false);
+        setFinaleFxReady(false);
+        setFinaleHold(true);
+        setActivePlan(null);
+      });
+      const finish = () => {
+        if (finaleNavDoneRef.current) return;
+        finaleNavDoneRef.current = true;
+        if (finaleNavTimer.current) {
+          clearTimeout(finaleNavTimer.current);
+          finaleNavTimer.current = null;
+        }
         const state = useGameStore.getState();
         if (!state.sessionFinalized) state.finalizeSession();
+        markSessionFinalePlayed();
         useGameStore.setState({ pendingSessionEnd: true });
+        const empty = resetStampRow();
+        setUnlockedStamps(empty);
+        void savePalStamps(profileId, empty);
+        markRowComplete(false);
+        clearResult();
+        completePendingSession();
+      };
+      // Let cream paint, then leave. A lone rAF sometimes waited seconds.
+      requestAnimationFrame(finish);
+      finaleNavTimer.current = setTimeout(finish, 48);
+      return;
+    }
+
+    // Stamp row just filled and this session ends on stamps: play the one
+    // all-5 finale here, then go to results. Do not flash a mini squad first.
+    if (rowDone && endOnStamps && plan?.showSquad !== true) {
+      beginSessionFinale();
+      return;
+    }
+
+    // Full Pokedex row → bigger payoff already played; reset silhouettes for next cycle
+    // (or end the session when guest / preset asks to finish on all patches filled).
+    if (rowDone) {
+      if (endOnStamps) {
+        beginSessionFinale();
+        return;
       }
       const empty = resetStampRow();
       setUnlockedStamps(empty);
@@ -276,7 +378,15 @@ export default function GameScreen() {
     setInteraction((s) => endOverlay(s));
     // Card swap / results waited through the whole reward (incl. Present bonus).
     flushPendingAdvance();
-  }, [markRowComplete, profileId, flushPendingAdvance]);
+  }, [beginSessionFinale, markRowComplete, profileId, flushPendingAdvance, markSessionFinalePlayed, clearResult, completePendingSession]);
+  clearRewardOverlayRef.current = clearRewardOverlay;
+
+  const onStampRevealDone = useCallback(() => {
+    // Last stamp starts the one finale. The reveal's own done timer must not
+    // dismiss that party or the dance ends a moment after it appears.
+    if (finaleStartedRef.current) return;
+    clearRewardOverlay();
+  }, [clearRewardOverlay]);
 
   const onDraggingChange = useCallback((next: boolean) => {
     setInteraction((s) => setInteractionDragging(s, next));
@@ -304,10 +414,18 @@ export default function GameScreen() {
         return next;
       });
       lastStampRef.current = stamp;
+      if (
+        pendingRowCompleteRef.current &&
+        useGameStore.getState().endOnStampRowComplete
+      ) {
+        // Start the one all-5 party as soon as the last stamp lands.
+        beginSessionFinale();
+        return;
+      }
       setSlamStampId(stamp);
       setTimeout(() => setSlamStampId((cur) => (cur === stamp ? null : cur)), 900);
     },
-    [profileId]
+    [profileId, beginSessionFinale]
   );
 
   const runConsequence = useCallback((
@@ -425,9 +543,106 @@ export default function GameScreen() {
   };
 
   const meterTrackW = Math.max(140, Math.min(screenW * 0.38, 280));
+  const finaleOnStage =
+    finaleStageReadyRef.current ||
+    finaleStageReady ||
+    activePlan?.showSquad === true;
+  const finaleCover = finaleOnStage || finaleHold;
+  const shortSide = Math.min(screenW, screenH);
+  const finaleLeadSize = Math.round(shortSide * 0.42);
+  const finalePalSize = Math.min(
+    Math.round(finaleLeadSize * 0.62),
+    Math.max(48, Math.floor((screenH - 168) / JUMP_JOY_DRAW_SCALE))
+  );
+  const finaleDrawSize = Math.round(
+    finalePalSize * JUMP_JOY_DRAW_SCALE * JUMP_JOY_BODY_SCALE_MAX
+  );
+  const finaleOverlap = Math.max(
+    0,
+    Math.ceil((SQUAD.length * finaleDrawSize - (screenW - 8)) / (SQUAD.length - 1))
+  );
+  // Mount the five finale pals when the last Present opens so Android can
+  // decode them behind the board before the stamp lands.
+  const finalePalsMounted =
+    endOnStampRowComplete && (pendingRowComplete || finaleOnStage);
 
   return (
     <View style={styles.container}>
+      <JumpJoyWarmup />
+      {finaleCover && !finaleOnStage && (
+        <View pointerEvents="none" style={styles.finaleHold} />
+      )}
+      {finalePalsMounted && (
+        <View
+          key="finale-pals"
+          pointerEvents="none"
+          // Same size and layout before and after the stamp lands. Only the
+          // board cover changes, so Android does not re-decode the five pals.
+          style={[styles.finaleStage, finaleOnStage && styles.finaleStageOn]}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          {SQUAD.map((id, index) => (
+            <View
+              key={id}
+              style={index > 0 ? { marginLeft: -finaleOverlap } : undefined}
+            >
+              <PalSquadActor
+                character={id}
+                size={finalePalSize}
+                action="cheer-jump"
+                embedded
+                frozen={false}
+              />
+            </View>
+          ))}
+          {!reduceMotion && (
+            <View
+              style={[StyleSheet.absoluteFill, { opacity: finaleOnStage ? 1 : 0 }]}
+              pointerEvents="none"
+            >
+              <ConfettiCannons
+                count={96}
+                durationMs={3400}
+                active={finaleOnStage && finaleFxReady}
+              />
+              <LottieView
+                source={FX_LOTTIE.starburst}
+                autoPlay={finaleOnStage && finaleFxReady}
+                loop={false}
+                style={{
+                  position: 'absolute',
+                  width: shortSide * 0.55,
+                  height: shortSide * 0.55,
+                  alignSelf: 'center',
+                  top: (screenH - shortSide * 0.55) / 2,
+                  opacity: finaleOnStage && finaleFxReady ? 1 : 0,
+                }}
+              />
+            </View>
+          )}
+          <View
+            style={[styles.finaleWord, { opacity: finaleOnStage ? 1 : 0 }]}
+            pointerEvents="none"
+          >
+            <Text style={styles.finaleWordText}>AWESOME!</Text>
+          </View>
+        </View>
+      )}
+      {finalePalsMounted && !finaleOnStage && (
+        <View pointerEvents="none" style={styles.finalePrepCover} />
+      )}
+      <View
+        key="game-board"
+        style={[
+          styles.container,
+          styles.boardLayer,
+          finalePalsMounted && !finaleOnStage && styles.boardOverPrep,
+          finaleCover && styles.boardHidden,
+        ]}
+        pointerEvents={finaleCover ? 'none' : 'auto'}
+        collapsable={false}
+      >
       {/* Fixed HUD band — never overlaps cards or edge glow */}
       <View
         style={[
@@ -623,19 +838,40 @@ export default function GameScreen() {
       <View style={styles.stampRowDock} pointerEvents="none">
         <StampRow filled={unlockedStamps} slamId={slamStampId} />
       </View>
+      </View>
 
       {activePlan && (
+        <View
+          pointerEvents={finaleStageReady || finaleStageReadyRef.current ? 'none' : 'box-none'}
+          style={
+            finaleStageReady || finaleStageReadyRef.current
+              ? styles.overlayHidden
+              : styles.overlayShown
+          }
+        >
         <FeedbackOverlay
+          key="reward-overlay"
           plan={activePlan}
           onDismiss={clearRewardOverlay}
-          onSkip={activePlan.tokenExchange ? skipExchange : undefined}
+          onStampRevealDone={onStampRevealDone}
+          onSkip={
+            activePlan.tokenExchange && !activePlan.showPresent
+              ? skipExchange
+              : undefined
+          }
           stampAward={activePlan.showPresent ? pendingStamp : null}
           stampRowComplete={
             activePlan.showPresent ? pendingRowComplete : false
           }
+          playSquadOnComplete={
+            !(pendingRowComplete && endOnStampRowComplete)
+          }
+          omitSquadActors={activePlan.showSquad === true}
+          hideStampReveal={finaleStageReady || finaleStageReadyRef.current}
           onPresentOpened={activePlan.showPresent ? onPresentOpened : undefined}
           onStampLanded={activePlan.showPresent ? onStampLanded : undefined}
         />
+        </View>
       )}
     </View>
   );
@@ -789,5 +1025,73 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     alignContent: 'center',
+  },
+  boardLayer: {
+    zIndex: 2,
+    elevation: 4,
+    backgroundColor: COLORS.background,
+  },
+  boardHidden: {
+    opacity: 0,
+  },
+  boardOverPrep: {
+    zIndex: 70,
+    elevation: 12,
+  },
+  finaleHold: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: COLORS.background,
+    zIndex: 1900,
+    elevation: 36,
+  },
+  finalePrepCover: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: COLORS.background,
+    zIndex: 60,
+    elevation: 9,
+  },
+  overlayShown: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 2000,
+  },
+  overlayHidden: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 2000,
+    opacity: 0,
+  },
+  finaleStage: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: COLORS.background,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexDirection: 'row',
+    // Full opacity during the last Present so Android paints the five pals
+    // before the stamp lands. A cream cover hides them until the party.
+    zIndex: 50,
+    elevation: 8,
+  },
+  finaleStageOn: {
+    // Above the fading board once the party starts.
+    zIndex: 90,
+    elevation: 20,
+  },
+  finaleWord: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 48,
+    alignItems: 'center',
+  },
+  finaleWordText: {
+    fontWeight: '900',
+    fontSize: 32,
+    color: '#E76F51',
+    paddingHorizontal: 14,
+    paddingVertical: 5,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255,253,249,0.92)',
+    borderWidth: 3,
+    borderColor: '#1B4332',
+    overflow: 'hidden',
   },
 });

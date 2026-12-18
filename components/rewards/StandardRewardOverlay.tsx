@@ -14,7 +14,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import { FX_LOTTIE, JUMP_JOY_DRAW_SCALE, pickSpriteAction } from '../../assets/rewards/cast';
+import { FX_LOTTIE, JUMP_JOY_BODY_SCALE_MAX, JUMP_JOY_DRAW_SCALE, pickSpriteAction } from '../../assets/rewards/cast';
 import { REWARD_PALETTE } from '../../assets/rewards/palette';
 import { COLORS } from '../../constants/theme';
 import { SQUAD, type CharacterId } from '../../assets/rewards/castMeta';
@@ -32,11 +32,18 @@ type PresentPhase = 'match' | 'box' | 'reveal' | 'done';
 interface StandardRewardOverlayProps {
   plan: RewardPlan;
   onDismiss: () => void;
+  onStampRevealDone?: () => void;
   onSkip?: () => void;
   /** Stamp awarded when Party Present opens. */
   stampAward?: CharacterId | null;
   /** This Present fills the last empty silhouette. */
   stampRowComplete?: boolean;
+  /** When false, last-stamp reveal skips the mini all-5 beat (session finale follows). */
+  playSquadOnComplete?: boolean;
+  /** Game screen already has the five jumping pals mounted. */
+  omitSquadActors?: boolean;
+  /** Hide the landed stamp pal once the all-5 stage is already up. */
+  hideStampReveal?: boolean;
   onPresentOpened?: (opts: { taps: number; skipped: boolean }) => void;
   onStampLanded?: (character: CharacterId) => void;
 }
@@ -45,9 +52,13 @@ interface StandardRewardOverlayProps {
 export function StandardRewardOverlay({
   plan,
   onDismiss,
+  onStampRevealDone,
   onSkip,
   stampAward = null,
   stampRowComplete = false,
+  playSquadOnComplete = true,
+  omitSquadActors = false,
+  hideStampReveal = false,
   onPresentOpened,
   onStampLanded,
 }: StandardRewardOverlayProps) {
@@ -55,13 +66,16 @@ export function StandardRewardOverlay({
   const reduceMotion = useReduceMotion();
   const short = Math.min(width, height);
   const leadSize = Math.round(short * (plan.characterScale || 0.38));
-  const buddySize = Math.round(leadSize * 0.72);
+  // Both duo Pals use the same intended jump size. Pairing only picks who appears.
+  const duoPalSize = leadSize;
   const squadPalSize = Math.min(
     Math.round(leadSize * 0.62),
     // Leave room under the row so the word banner sits below feet/shadows.
     Math.max(48, Math.floor((height - 168) / JUMP_JOY_DRAW_SCALE))
   );
-  const squadDraw = Math.round(squadPalSize * JUMP_JOY_DRAW_SCALE);
+  const squadDraw = Math.round(
+    squadPalSize * JUMP_JOY_DRAW_SCALE * JUMP_JOY_BODY_SCALE_MAX
+  );
   // Sprites have wide transparent side padding, so boxes can overlap a little
   // and still keep every Pal fully on screen at the larger zoom.
   const squadOverlap = Math.max(
@@ -133,8 +147,10 @@ export function StandardRewardOverlay({
       const hold = plan.centerMilestoneBurst
         ? Math.max(500, TIMING.milestoneBurstMs - 450)
         : Math.max(560, plan.durationMs - 600);
+      // Squad finale word must be visible on the first party frame.
+      if (plan.showSquad) wordOpacity.value = 1;
       wordOpacity.value = withSequence(
-        withTiming(1, { duration: 120 }),
+        withTiming(1, { duration: plan.showSquad ? 0 : 120 }),
         withTiming(1, { duration: hold }),
         withTiming(0, { duration: 180 })
       );
@@ -209,7 +225,11 @@ export function StandardRewardOverlay({
   // Full-screen overlay (no draw-pile padding). Mounted at game root.
   return (
     <View
-      style={[styles.overlay, isSquadFinale && styles.squadStage]}
+      style={[
+        styles.overlay,
+        isSquadFinale && styles.squadStage,
+        isSquadFinale && omitSquadActors && styles.squadStageClear,
+      ]}
       pointerEvents="box-none"
     >
       <View style={StyleSheet.absoluteFill} pointerEvents="none">
@@ -226,11 +246,11 @@ export function StandardRewardOverlay({
           ]}
         />
 
-        {showMatchFx && plan.showConfettiCannons && (
+        {showMatchFx && plan.showConfettiCannons && !(isSquadFinale && omitSquadActors) && (
           <ConfettiCannons count={plan.particleCount} durationMs={plan.durationMs} />
         )}
 
-        {showMatchFx && plan.showStarburst && (
+        {showMatchFx && plan.showStarburst && !(isSquadFinale && omitSquadActors) && (
           <LottieView
             source={FX_LOTTIE.starburst}
             autoPlay
@@ -246,10 +266,19 @@ export function StandardRewardOverlay({
         )}
 
         {showMatchJuice && (
-          <View style={[styles.centerColumn, styles.rewardColumn, isSquadFinale && styles.squadColumn]}>
+          <View
+            style={[
+              styles.centerColumn,
+              styles.rewardColumn,
+              isSquadFinale && styles.squadColumn,
+              isSquadFinale && omitSquadActors && styles.squadWordOnly,
+            ]}
+          >
             <View style={[styles.duoRow, styles.palRow, isSquadFinale && styles.squadRow]}>
               {plan.showSquad
-                ? SQUAD.map((id, index) => (
+                ? omitSquadActors
+                  ? null
+                  : SQUAD.map((id, index) => (
                     <View
                       key={id}
                       style={
@@ -263,6 +292,7 @@ export function StandardRewardOverlay({
                         size={squadPalSize}
                         action={leadAction}
                         celebration
+                        embedded
                       />
                     </View>
                   ))
@@ -271,7 +301,7 @@ export function StandardRewardOverlay({
                     {plan.lead && (
                       <PalSquadActor
                         character={plan.lead}
-                        size={leadSize}
+                        size={duoPalSize}
                         action={isGoodTry ? undefined : leadAction}
                         fixedPose={isGoodTry ? 'good_try' : undefined}
                         celebration={!!plan.centerMilestoneBurst || isPresent}
@@ -280,7 +310,7 @@ export function StandardRewardOverlay({
                     {plan.variant && !isGoodTry && (
                       <PalSquadActor
                         character={plan.variant}
-                        size={buddySize}
+                        size={duoPalSize}
                         action={buddyAction}
                       />
                     )}
@@ -288,7 +318,7 @@ export function StandardRewardOverlay({
                 )}
             </View>
 
-            {plan.wordPop && (
+            {plan.wordPop && !(isSquadFinale && omitSquadActors) && (
               <Animated.View
                 style={[
                   styles.wordWrap,
@@ -316,12 +346,18 @@ export function StandardRewardOverlay({
         )}
 
         {showPresentReveal && stampAward && (
-          <PalStampReveal
-            character={stampAward}
-            rowComplete={stampRowComplete}
-            onLanded={() => onStampLanded?.(stampAward)}
-            onDone={dismiss}
-          />
+          <View
+            style={[styles.revealWrap, hideStampReveal && styles.hiddenReveal]}
+            pointerEvents={hideStampReveal ? 'none' : 'auto'}
+          >
+            <PalStampReveal
+              character={stampAward}
+              rowComplete={stampRowComplete}
+              playSquadOnComplete={playSquadOnComplete}
+              onLanded={() => onStampLanded?.(stampAward)}
+              onDone={onStampRevealDone ?? dismiss}
+            />
+          </View>
         )}
       </View>
 
@@ -359,8 +395,18 @@ export function StandardRewardOverlay({
 const styles = StyleSheet.create({
   overlay: {
     ...StyleSheet.absoluteFillObject,
-    zIndex: 1000,
+    zIndex: 2000,
+    elevation: 40,
     overflow: 'visible',
+  },
+  squadStageClear: {
+    backgroundColor: 'transparent',
+  },
+  revealWrap: {
+    ...StyleSheet.absoluteFillObject,
+  },
+  hiddenReveal: {
+    opacity: 0,
   },
   squadStage: {
     backgroundColor: COLORS.background,
@@ -391,6 +437,10 @@ const styles = StyleSheet.create({
   squadColumn: {
     paddingBottom: 20,
     gap: 22,
+  },
+  squadWordOnly: {
+    justifyContent: 'flex-end',
+    paddingBottom: 48,
   },
   squadRow: {
     zIndex: 4,

@@ -9,7 +9,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import { JUMP_JOY_DRAW_SCALE, type CharacterId } from '../../assets/rewards/cast';
+import { JUMP_JOY_BODY_SCALE_MAX, JUMP_JOY_DRAW_SCALE, jumpJoyBodyScale, type CharacterId } from '../../assets/rewards/cast';
 import { SQUAD } from '../../assets/rewards/castMeta';
 import { getStampSlotCenter } from '../../utils/stampSlotLayout';
 import { ConfettiCannons } from './ConfettiCannons';
@@ -29,6 +29,8 @@ interface PalStampRevealProps {
   character: CharacterId;
   /** Longer, calmer hold when the row is about to complete. */
   rowComplete?: boolean;
+  /** Mini all-5 jump after the last stamp. Off when the session finale plays next. */
+  playSquadOnComplete?: boolean;
   /** Fired when the Pal lands in its silhouette slot. */
   onLanded?: () => void;
   /** Fired when the full reveal (and optional squad-complete beat) is done. */
@@ -42,6 +44,7 @@ interface PalStampRevealProps {
 export function PalStampReveal({
   character,
   rowComplete = false,
+  playSquadOnComplete = true,
   onLanded,
   onDone,
 }: PalStampRevealProps) {
@@ -50,7 +53,7 @@ export function PalStampReveal({
   const short = Math.min(width, height);
   // Same ballpark as StandardRewardOverlay lead (~0.38); stay clearly huge vs stamp.
   const size = Math.round(short * 0.42);
-  const jumpDrawSize = Math.round(size * JUMP_JOY_DRAW_SCALE);
+  const jumpDrawSize = Math.round(size * JUMP_JOY_DRAW_SCALE * jumpJoyBodyScale(character));
   const rootRef = useRef<RNView | null>(null);
   const [frozen, setFrozen] = useState(false);
 
@@ -87,8 +90,9 @@ export function PalStampReveal({
     const flyMs = reduceMotion ? 180 : 640;
     const settleMs = reduceMotion ? 100 : 380;
     /** Full squad jump + confetti beat after the last stamp lands. */
-    const squadHoldMs = rowComplete ? (reduceMotion ? 700 : 2200) : 0;
-    const completeHoldMs = rowComplete ? (reduceMotion ? 400 : 900) : 0;
+    const showSquadBeat = rowComplete && playSquadOnComplete;
+    const squadHoldMs = showSquadBeat ? (reduceMotion ? 700 : 2200) : 0;
+    const completeHoldMs = showSquadBeat ? (reduceMotion ? 400 : 900) : 0;
     const landScale = Math.max(0.18, STAMP_SLOT_SIZE / jumpDrawSize);
 
     let landTimer: ReturnType<typeof setTimeout> | null = null;
@@ -151,7 +155,7 @@ export function PalStampReveal({
       const landAt = flyStart + flyMs;
       landTimer = setTimeout(() => {
         markLanded();
-        if (rowComplete) {
+        if (showSquadBeat) {
           // Hide the tiny landed stamp; bring the full jumping squad on.
           opacity.value = withTiming(0, { duration: 160 });
           labelOpacity.value = withTiming(0, { duration: 120 });
@@ -173,7 +177,7 @@ export function PalStampReveal({
         settleMs +
         completeHoldMs +
         squadHoldMs +
-        (rowComplete ? 280 : 60);
+        (showSquadBeat ? 280 : 60);
       doneTimer = setTimeout(markDone, doneAt);
     };
 
@@ -199,7 +203,7 @@ export function PalStampReveal({
       if (freezeTimer) clearTimeout(freezeTimer);
       if (squadTimer) clearTimeout(squadTimer);
     };
-  }, [character, rowComplete, reduceMotion, height, width, size, jumpDrawSize]);
+  }, [character, rowComplete, playSquadOnComplete, reduceMotion, height, width, size, jumpDrawSize]);
 
   const palStyle = useAnimatedStyle(() => ({
     opacity: opacity.value,
@@ -229,7 +233,9 @@ export function PalStampReveal({
     Math.round(short * (reduceMotion ? 0.18 : 0.2)),
     Math.max(40, Math.floor((height - STAMP_ROW_HEIGHT - 120) / JUMP_JOY_DRAW_SCALE))
   );
-  const squadDraw = Math.round(squadPalSize * JUMP_JOY_DRAW_SCALE);
+  const squadDraw = Math.round(
+    squadPalSize * JUMP_JOY_DRAW_SCALE * JUMP_JOY_BODY_SCALE_MAX
+  );
   const squadOverlap = Math.max(
     0,
     Math.ceil((SQUAD.length * squadDraw - (width - 8)) / (SQUAD.length - 1))
@@ -264,7 +270,7 @@ export function PalStampReveal({
         </Animated.View>
       )}
 
-      {showSquad && (
+      {showSquad && playSquadOnComplete && (
         <Animated.View style={[styles.squadWrap, squadStyle]}>
           <View style={styles.squadRow}>
             {SQUAD.map((id, index) => (

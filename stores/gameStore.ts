@@ -101,6 +101,8 @@ interface GameState {
    * Prevents navigating to results / unloading audio mid-juice.
    */
   pendingSessionEnd: boolean;
+  /** True after the all-5 session finale already played on the game screen. */
+  sessionFinalePlayed: boolean;
 
   sessionId: string | null;
   /** True after finalize was queued/sent — blocks duplicate finalize spam. */
@@ -128,6 +130,7 @@ interface GameState {
   setInfiniteConfig: (config: Partial<InfiniteConfig>) => void;
   /** Mark round complete after celebration — navigates to results. */
   completePendingSession: () => void;
+  markSessionFinalePlayed: () => void;
   setShuffleMode: (v: boolean) => void;
   completeShuffle: () => void;
   endShuffle: () => void;
@@ -342,6 +345,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   gameStarted: false,
   gameComplete: false,
   pendingSessionEnd: false,
+  sessionFinalePlayed: false,
 
   sessionId: null,
   sessionFinalized: false,
@@ -370,6 +374,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     if (!sessionFinalized) get().finalizeSession();
     set({ gameComplete: true, pendingSessionEnd: false, lastResult: null });
   },
+  markSessionFinalePlayed: () => set({ sessionFinalePlayed: true }),
   setShuffleMode: (v) => set({ shuffleMode: v }),
   completeShuffle: () => {
     // Commit the new card order but keep isShuffling=true until the
@@ -473,6 +478,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       fadedCardIds: [],
       effectiveDeckSize: numberOfPairs,
       pendingSessionEnd: false,
+      sessionFinalePlayed: false,
       attempts: 0,
       correctFirstTry: 0,
       totalCorrect: 0,
@@ -875,6 +881,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       gameStarted: false,
       gameComplete: false,
       pendingSessionEnd: false,
+      sessionFinalePlayed: false,
       sessionId: null,
       sessionFinalized: false,
       cardShownAt: 0,
