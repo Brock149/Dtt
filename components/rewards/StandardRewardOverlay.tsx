@@ -58,9 +58,15 @@ export function StandardRewardOverlay({
   const buddySize = Math.round(leadSize * 0.72);
   const squadPalSize = Math.min(
     Math.round(leadSize * 0.62),
-    Math.max(48, Math.floor((width - 24) / (SQUAD.length * JUMP_JOY_DRAW_SCALE))),
     // Leave room under the row so the word banner sits below feet/shadows.
     Math.max(48, Math.floor((height - 168) / JUMP_JOY_DRAW_SCALE))
+  );
+  const squadDraw = Math.round(squadPalSize * JUMP_JOY_DRAW_SCALE);
+  // Sprites have wide transparent side padding, so boxes can overlap a little
+  // and still keep every Pal fully on screen at the larger zoom.
+  const squadOverlap = Math.max(
+    0,
+    Math.ceil((SQUAD.length * squadDraw - (width - 8)) / (SQUAD.length - 1))
   );
   const isSquadFinale = plan.showSquad === true;
 
@@ -240,17 +246,25 @@ export function StandardRewardOverlay({
         )}
 
         {showMatchJuice && (
-          <View style={[styles.centerColumn, isSquadFinale && styles.squadColumn]}>
-            <View style={[styles.duoRow, isSquadFinale && styles.squadRow]}>
+          <View style={[styles.centerColumn, styles.rewardColumn, isSquadFinale && styles.squadColumn]}>
+            <View style={[styles.duoRow, styles.palRow, isSquadFinale && styles.squadRow]}>
               {plan.showSquad
-                ? SQUAD.map((id) => (
-                    <PalSquadActor
+                ? SQUAD.map((id, index) => (
+                    <View
                       key={id}
-                      character={id}
-                      size={squadPalSize}
-                      action={leadAction}
-                      celebration
-                    />
+                      style={
+                        index === 0
+                          ? undefined
+                          : { marginLeft: -squadOverlap }
+                      }
+                    >
+                      <PalSquadActor
+                        character={id}
+                        size={squadPalSize}
+                        action={leadAction}
+                        celebration
+                      />
+                    </View>
                   ))
                 : (
                   <>
@@ -361,12 +375,18 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
     overflow: 'visible',
   },
+  rewardColumn: {
+    gap: 16,
+  },
   duoRow: {
     flexDirection: 'row',
     alignItems: 'flex-end',
     justifyContent: 'center',
     gap: 8,
     overflow: 'visible',
+  },
+  palRow: {
+    zIndex: 4,
   },
   squadColumn: {
     paddingBottom: 20,
@@ -377,7 +397,7 @@ const styles = StyleSheet.create({
     paddingBottom: 10,
   },
   wordWrap: {
-    zIndex: 6,
+    zIndex: 2,
     marginTop: 4,
     paddingHorizontal: 14,
     paddingVertical: 5,

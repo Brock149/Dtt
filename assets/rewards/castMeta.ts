@@ -68,10 +68,10 @@ export const SPRITE_FRAME_COUNT = 20;
 /** Jump-joy playback fps. Faster loops; celebration overlay timers stay the same. */
 export const SPRITE_FPS = 18;
 /**
- * On-screen zoom for jump-joy pals. The actor box grows with the sprite so
- * Android does not clip feet or baked shadows.
+ * On-screen zoom for jump-joy pals. 25% larger than the previous 1.45 zoom.
+ * The actor box grows with the sprite so Android does not clip feet or shadows.
  */
-export const JUMP_JOY_DRAW_SCALE = 1.45;
+export const JUMP_JOY_DRAW_SCALE = 1.8125;
 
 /** Banks whose frames already include a ground shadow (actor skips its own). */
 const BAKED_SHADOW_BANKS: ReadonlySet<string> = new Set([

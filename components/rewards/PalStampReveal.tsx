@@ -227,8 +227,12 @@ export function PalStampReveal({
 
   const squadPalSize = Math.min(
     Math.round(short * (reduceMotion ? 0.18 : 0.2)),
-    Math.max(40, Math.floor((width - 24) / (SQUAD.length * JUMP_JOY_DRAW_SCALE))),
     Math.max(40, Math.floor((height - STAMP_ROW_HEIGHT - 120) / JUMP_JOY_DRAW_SCALE))
+  );
+  const squadDraw = Math.round(squadPalSize * JUMP_JOY_DRAW_SCALE);
+  const squadOverlap = Math.max(
+    0,
+    Math.ceil((SQUAD.length * squadDraw - (width - 8)) / (SQUAD.length - 1))
   );
 
   return (
@@ -263,15 +267,19 @@ export function PalStampReveal({
       {showSquad && (
         <Animated.View style={[styles.squadWrap, squadStyle]}>
           <View style={styles.squadRow}>
-            {SQUAD.map((id) => (
-              <PalSquadActor
+            {SQUAD.map((id, index) => (
+              <View
                 key={id}
-                character={id}
-                size={squadPalSize}
-                action="cheer-jump"
-                embedded
-                reduceMotionOverride={reduceMotion}
-              />
+                style={index === 0 ? undefined : { marginLeft: -squadOverlap }}
+              >
+                <PalSquadActor
+                  character={id}
+                  size={squadPalSize}
+                  action="cheer-jump"
+                  embedded
+                  reduceMotionOverride={reduceMotion}
+                />
+              </View>
             ))}
           </View>
           {rowComplete && (

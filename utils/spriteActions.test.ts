@@ -14,7 +14,7 @@ import { makeSessionFinalePlan } from './rewardFinale';
 describe('jump-joy playback', () => {
   it('plays faster loops without changing celebration hold timers', () => {
     expect(SPRITE_FPS).toBe(18);
-    expect(JUMP_JOY_DRAW_SCALE).toBe(1.45);
+    expect(JUMP_JOY_DRAW_SCALE).toBe(1.8125);
     expect(TIMING.independentTypical).toBe(2000);
     expect(TIMING.independentCap).toBe(2200);
     expect(TIMING.milestoneBurstMs).toBe(1400);
