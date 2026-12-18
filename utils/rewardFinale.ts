@@ -1,17 +1,17 @@
 import type { RewardPlan } from './rewardEngine';
 import { LEAD_CHARACTER } from '../assets/rewards/castMeta';
 
-/** Session-complete celebration plan (results screen). */
+/** Session-complete celebration — all Pal Squad pals jump + confetti. */
 export function makeSessionFinalePlan(): RewardPlan {
   return {
     outcome: 'independent_correct',
-    durationMs: 3000,
+    durationMs: 3400,
     variant: 'pop',
     lead: LEAD_CHARACTER,
     showSquad: true,
     showPresent: false,
     centerMilestoneBurst: true,
-    characterScale: 0.48,
+    characterScale: 0.42,
     milestone: 10,
     pitchSemitones: 0,
     addToken: false,
@@ -20,7 +20,7 @@ export function makeSessionFinalePlan(): RewardPlan {
     vocal: 'AWESOME!',
     haptic: 'medium_triple',
     showParticles: true,
-    particleCount: 80,
+    particleCount: 96,
     showConfettiCannons: true,
     showStarburst: true,
     showFireworks: true,

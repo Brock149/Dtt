@@ -18,7 +18,7 @@ import { useAuthStore } from '../../stores/authStore';
 
 export default function LoginScreen() {
   const router = useRouter();
-  const { signIn, loading } = useAuthStore();
+  const { signIn, loading, enterGuest } = useAuthStore();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -41,6 +41,11 @@ export default function LoginScreen() {
     if (signInError) {
       setError(signInError);
     }
+  };
+
+  const handleGuest = () => {
+    enterGuest();
+    router.replace('/');
   };
 
   return (
@@ -70,11 +75,28 @@ export default function LoginScreen() {
             <Text style={[styles.logoEmoji, compact && { fontSize: 36, marginBottom: 0 }]}>🃏</Text>
             <View style={compact ? { alignItems: 'flex-start' } : { alignItems: 'center' }}>
               <Text style={styles.title}>DTT Match</Text>
-              <Text style={styles.subtitle}>Sign in to continue</Text>
+              <Text style={styles.subtitle}>Sign in to track progress</Text>
             </View>
           </View>
 
           <View style={[styles.form, compact && { gap: SPACING.sm }]}>
+            <Pressable
+              style={({ pressed }) => [
+                styles.guestBtn,
+                compact && { paddingVertical: SPACING.sm },
+                pressed && styles.btnPressed,
+              ]}
+              onPress={handleGuest}
+            >
+              <Text style={styles.guestBtnText}>▶ Play without an account</Text>
+              <Text style={styles.guestHint}>Try the game — no signup needed</Text>
+            </Pressable>
+
+            <View style={styles.orRow}>
+              <View style={styles.orLine} />
+              <Text style={styles.orText}>or sign in</Text>
+              <View style={styles.orLine} />
+            </View>
             <View style={styles.inputGroup}>
               <Text style={styles.label}>Email</Text>
               <TextInput
@@ -192,7 +214,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontWeight: '600',
   },
-  btn: {
+  guestBtn: {
     backgroundColor: COLORS.orange,
     paddingVertical: SPACING.md,
     borderRadius: BORDER_RADIUS.lg,
@@ -201,6 +223,46 @@ const styles = StyleSheet.create({
     shadowColor: COLORS.orange,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 5,
+  },
+  guestBtnText: {
+    fontSize: FONT_SIZE.md,
+    fontWeight: '900',
+    color: COLORS.textInverse,
+  },
+  guestHint: {
+    marginTop: 4,
+    fontSize: FONT_SIZE.xs,
+    fontWeight: '600',
+    color: 'rgba(255,255,255,0.85)',
+  },
+  orRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.sm,
+  },
+  orLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: COLORS.cardBorder,
+  },
+  orText: {
+    fontSize: FONT_SIZE.xs,
+    fontWeight: '700',
+    color: COLORS.textLight,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  btn: {
+    backgroundColor: COLORS.blue,
+    paddingVertical: SPACING.md,
+    borderRadius: BORDER_RADIUS.lg,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: COLORS.blue,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
     shadowRadius: 8,
     elevation: 5,
   },

@@ -17,6 +17,7 @@ import { useProfileStore } from '../stores/profileStore';
 import { useGameStore, LockedAdminConfig } from '../stores/gameStore';
 import { supabase } from '../utils/supabase';
 import { CardDefinition } from '../constants/cards';
+import { GUEST_LOCKED_CONFIG, GUEST_PRESET_NAME } from '../constants/guestPlay';
 
 interface Preset {
   id: string;
@@ -30,7 +31,7 @@ interface Preset {
 export default function HomeScreen() {
   const router = useRouter();
   const { height: screenH, width: screenW } = useWindowDimensions();
-  const { user, signOut } = useAuthStore();
+  const { user, signOut, isGuest } = useAuthStore();
   const { profiles, activeProfile, loadProfiles, setActiveProfile } = useProfileStore();
   // Landscape phone short side is often ~360–420 after safe area — must fit, no scroll.
   const stack = screenW < 700;
@@ -97,7 +98,24 @@ export default function HomeScreen() {
     }
   };
 
+  const launchGuestPlay = useCallback(() => {
+    setLaunching(true);
+    try {
+      useGameStore.getState().applyLockedConfig(GUEST_LOCKED_CONFIG);
+      useGameStore.getState().setProfileId(null);
+      useGameStore.getState().setActivePreset(null, GUEST_PRESET_NAME);
+      useGameStore.getState().startGame();
+      router.push('/game');
+    } finally {
+      setLaunching(false);
+    }
+  }, [router]);
+
   const handlePlay = useCallback(async () => {
+    if (isGuest) {
+      launchGuestPlay();
+      return;
+    }
     if (!activeProfile || presets.length === 0) return;
     setLaunching(true);
     try {
@@ -135,7 +153,17 @@ export default function HomeScreen() {
     } finally {
       setLaunching(false);
     }
-  }, [activeProfile, presets, activePreset]);
+  }, [isGuest, launchGuestPlay, activeProfile, presets, activePreset, router]);
+
+  // Keep isGuest until a real session lands — avoids AuthGate racing to /login
+  // before /auth/register when leaving the guest home CTAs.
+  const goSignIn = () => {
+    router.push('/auth/login');
+  };
+
+  const goSignUp = () => {
+    router.push('/auth/register');
+  };
 
   const activePatient  = activeProfile?.role === 'patient' ? activeProfile : null;
   const hasAnyPreset   = presets.length > 0;
@@ -173,13 +201,31 @@ export default function HomeScreen() {
           🃏
         </Text>
         <Text style={[styles.title, { fontSize: titleSize }]}>DTT Match</Text>
-        {!tight && <Text style={styles.subtitle}>Discrete Trial Training</Text>}
-        <Pressable
-          style={[styles.signOutBtn, tight && { marginTop: SPACING.xs }]}
-          onPress={signOut}
-        >
-          <Text style={styles.signOutText}>Sign Out</Text>
-        </Pressable>
+        {!tight && (
+          <Text style={styles.subtitle}>
+            {isGuest ? 'Try a free round' : 'Discrete Trial Training'}
+          </Text>
+        )}
+        {isGuest ? (
+          <View style={[styles.authCtaRow, tight && { marginTop: SPACING.xs }]}>
+            <Pressable style={[styles.signOutBtn, styles.authCtaBtn]} onPress={goSignIn}>
+              <Text style={styles.signOutText}>Sign In</Text>
+            </Pressable>
+            <Pressable
+              style={[styles.signOutBtn, styles.authCtaBtn, styles.signUpBtn]}
+              onPress={goSignUp}
+            >
+              <Text style={[styles.signOutText, styles.signUpText]}>Sign Up</Text>
+            </Pressable>
+          </View>
+        ) : (
+          <Pressable
+            style={[styles.signOutBtn, tight && { marginTop: SPACING.xs }]}
+            onPress={signOut}
+          >
+            <Text style={styles.signOutText}>Sign Out</Text>
+          </Pressable>
+        )}
       </Animated.View>
 
       {/* ── RIGHT: player select + play ─────────────────────── */}
@@ -196,7 +242,43 @@ export default function HomeScreen() {
           },
         ]}
       >
-        {patientProfiles.length === 0 ? (
+        {isGuest ? (
+          <>
+            <Text style={[styles.sectionLabel, compact && { fontSize: FONT_SIZE.xs - 1 }]}>
+              Marketing demo deck
+            </Text>
+            <Text style={styles.guestBlurb}>
+              8 cards · messy + shuffle · fill all Pal patches to finish
+            </Text>
+            <Pressable
+              style={({ pressed }) => [
+                styles.playBtn,
+                (compact || tight) && {
+                  paddingVertical: tight ? SPACING.xs + 2 : SPACING.sm,
+                  paddingHorizontal: SPACING.md,
+                },
+                launching && styles.playBtnDisabled,
+                pressed && styles.pressed,
+              ]}
+              onPress={handlePlay}
+              disabled={launching}
+            >
+              {launching ? (
+                <ActivityIndicator color={COLORS.textInverse} />
+              ) : (
+                <>
+                  <Text style={[styles.playEmoji, compact && { fontSize: 20 }]}>🚀</Text>
+                  <Text style={[styles.playText, compact && { fontSize: FONT_SIZE.md }]}>
+                    Play now
+                  </Text>
+                </>
+              )}
+            </Pressable>
+            <Text style={styles.guestCtaHint}>
+              Sign up or sign in to track data or add custom cards
+            </Text>
+          </>
+        ) : patientProfiles.length === 0 ? (
           <View style={styles.emptyState}>
             <Text style={[styles.emptyEmoji, tight && { fontSize: 36 }]}>👶</Text>
             <Text style={[styles.emptyTitle, compact && { fontSize: FONT_SIZE.md }]}>No Players Yet</Text>
@@ -364,6 +446,14 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     marginTop: 2,
   },
+  authCtaRow: {
+    marginTop: SPACING.md,
+    flexDirection: 'row',
+    gap: SPACING.sm,
+  },
+  authCtaBtn: {
+    marginTop: 0,
+  },
   signOutBtn: {
     marginTop: SPACING.md,
     paddingVertical: SPACING.xs,
@@ -372,10 +462,30 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: COLORS.cardBorder,
   },
+  signUpBtn: {
+    borderColor: COLORS.blue,
+    backgroundColor: COLORS.blueLight,
+  },
   signOutText: {
     fontSize: FONT_SIZE.xs,
     fontWeight: '700',
     color: COLORS.textLight,
+  },
+  signUpText: {
+    color: COLORS.blue,
+  },
+  guestBlurb: {
+    fontSize: FONT_SIZE.xs,
+    color: COLORS.textLight,
+    textAlign: 'center',
+    fontWeight: '600',
+  },
+  guestCtaHint: {
+    fontSize: FONT_SIZE.xs,
+    color: COLORS.textLight,
+    textAlign: 'center',
+    fontStyle: 'italic',
+    maxWidth: 280,
   },
   right: {
     flex: 1,

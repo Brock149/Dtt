@@ -2,7 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View, Pressable, ScrollView, useWindowDimensions } from 'react-native';
 import { useRouter } from 'expo-router';
 import { COLORS, SPACING, FONT_SIZE, BORDER_RADIUS } from '../constants/theme';
+import { useAuthStore } from '../stores/authStore';
 import { useGameStore } from '../stores/gameStore';
+import { GUEST_LOCKED_CONFIG, GUEST_PRESET_NAME } from '../constants/guestPlay';
 import { StandardRewardOverlay } from '../components/rewards/StandardRewardOverlay';
 import { playRewardFeedback } from '../utils/rewards';
 import { makeSessionFinalePlan } from '../utils/rewardFinale';
@@ -17,10 +19,11 @@ function getStars(correctFirstTry: number, total: number): number {
 export default function ResultsScreen() {
   const router = useRouter();
   const { height: screenH } = useWindowDimensions();
+  const { isGuest } = useAuthStore();
   const {
     numberOfPairs, effectiveDeckSize, attempts, correctFirstTry,
     totalCorrect, totalIncorrect, longestStreak, gameMode,
-    startGame, resetGame,
+    startGame, resetGame, applyLockedConfig, setProfileId, setActivePreset,
   } = useGameStore();
   const [showFinale, setShowFinale] = useState(true);
   const finalePlan = makeSessionFinalePlan();
@@ -36,6 +39,11 @@ export default function ResultsScreen() {
   }, []);
 
   const handlePlayAgain = () => {
+    if (isGuest) {
+      applyLockedConfig(GUEST_LOCKED_CONFIG);
+      setProfileId(null);
+      setActivePreset(null, GUEST_PRESET_NAME);
+    }
     startGame();
     router.replace('/game');
   };
@@ -43,6 +51,16 @@ export default function ResultsScreen() {
   const handleHome = () => {
     resetGame();
     router.replace('/');
+  };
+
+  const goSignIn = () => {
+    resetGame();
+    router.push('/auth/login');
+  };
+
+  const goSignUp = () => {
+    resetGame();
+    router.push('/auth/register');
   };
 
   return (
@@ -109,6 +127,39 @@ export default function ResultsScreen() {
           >
             <Text style={styles.btnText}>🏠 Home</Text>
           </Pressable>
+          {isGuest && (
+            <>
+              <Text style={styles.guestPitch}>
+                Sign up or sign in to track data or add custom cards
+              </Text>
+              <View style={styles.btnRow}>
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.btn,
+                    styles.btnHalf,
+                    compact && { paddingVertical: SPACING.sm - 2 },
+                    { backgroundColor: COLORS.blue },
+                    pressed && styles.btnPressed,
+                  ]}
+                  onPress={goSignUp}
+                >
+                  <Text style={styles.btnText}>Sign Up</Text>
+                </Pressable>
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.btn,
+                    styles.btnHalf,
+                    compact && { paddingVertical: SPACING.sm - 2 },
+                    { backgroundColor: COLORS.blueDark },
+                    pressed && styles.btnPressed,
+                  ]}
+                  onPress={goSignIn}
+                >
+                  <Text style={styles.btnText}>Sign In</Text>
+                </Pressable>
+              </View>
+            </>
+          )}
           <Text style={styles.credits}>
             Party Arcade: Pal Squad (AI concept art, illustrator TBD). FX: Noto Animated Emoji © Google (CC BY 4.0) + LottieFiles Simple License.
           </Text>
@@ -239,6 +290,13 @@ const styles = StyleSheet.create({
     fontSize: FONT_SIZE.sm,
     fontWeight: '800',
     color: COLORS.textInverse,
+  },
+  guestPitch: {
+    fontSize: FONT_SIZE.xs,
+    color: COLORS.textLight,
+    textAlign: 'center',
+    fontWeight: '600',
+    marginTop: SPACING.xs,
   },
   credits: {
     fontSize: 10,

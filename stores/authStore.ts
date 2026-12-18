@@ -7,8 +7,12 @@ interface AuthState {
   session: Session | null;
   loading: boolean;
   initialized: boolean;
+  /** Local-only marketing play — no Supabase session. */
+  isGuest: boolean;
 
   initialize: () => Promise<void>;
+  enterGuest: () => void;
+  exitGuest: () => void;
   signIn: (email: string, password: string) => Promise<{ error: string | null }>;
   signUp: (email: string, password: string) => Promise<{ error: string | null }>;
   signOut: () => Promise<void>;
@@ -19,6 +23,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   session: null,
   loading: true,
   initialized: false,
+  isGuest: false,
 
   initialize: async () => {
     try {
@@ -26,22 +31,31 @@ export const useAuthStore = create<AuthState>((set) => ({
       set({
         session,
         user: session?.user ?? null,
+        isGuest: false,
         loading: false,
         initialized: true,
       });
 
       supabase.auth.onAuthStateChange((_event, session) => {
-        set({ session, user: session?.user ?? null });
+        set({
+          session,
+          user: session?.user ?? null,
+          // Real auth always clears guest marketing mode.
+          ...(session ? { isGuest: false } : {}),
+        });
       });
     } catch {
       set({ loading: false, initialized: true });
     }
   },
 
+  enterGuest: () => set({ isGuest: true }),
+  exitGuest: () => set({ isGuest: false }),
+
   signIn: async (email, password) => {
     set({ loading: true });
     const { error } = await supabase.auth.signInWithPassword({ email, password });
-    set({ loading: false });
+    set({ loading: false, ...(error ? {} : { isGuest: false }) });
     return { error: error?.message ?? null };
   },
 
@@ -54,6 +68,6 @@ export const useAuthStore = create<AuthState>((set) => ({
 
   signOut: async () => {
     await supabase.auth.signOut();
-    set({ user: null, session: null });
+    set({ user: null, session: null, isGuest: false });
   },
 }));

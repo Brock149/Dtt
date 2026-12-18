@@ -16,7 +16,7 @@ function isRewardPreviewUrl(url: string | null): boolean {
 }
 
 function AuthGate({ children }: { children: React.ReactNode }) {
-  const { session, loading, initialized, initialize } = useAuthStore();
+  const { session, loading, initialized, initialize, isGuest } = useAuthStore();
   const segments = useSegments();
   const router = useRouter();
   const [devPreviewUrl, setDevPreviewUrl] = useState<string | null>(null);
@@ -54,12 +54,13 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       router.replace(`/reward-preview${q}` as never);
       return;
     }
-    if (!session && !inAuth && !inDevPreview) {
+    // Guest marketing play may use home / game / results without a session.
+    if (!session && !isGuest && !inAuth && !inDevPreview) {
       router.replace('/auth/login');
     } else if (session && inAuth) {
       router.replace('/');
     }
-  }, [session, initialized, segments, devPreviewUrl]);
+  }, [session, isGuest, initialized, segments, devPreviewUrl]);
 
   const ensureProfile = useProfileStore((s) => s.ensureProfile);
 

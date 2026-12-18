@@ -254,8 +254,15 @@ export default function GameScreen() {
   }, [advanceToNextCard, clearResult, completePendingSession]);
 
   const clearRewardOverlay = useCallback(() => {
-    // Full Pokedex row → bigger payoff already played; reset silhouettes for next cycle.
+    // Full Pokedex row → bigger payoff already played; reset silhouettes for next cycle
+    // (or end the session when guest / preset asks to finish on all patches filled).
     if (pendingRowCompleteRef.current) {
+      const endOnStamps = useGameStore.getState().endOnStampRowComplete;
+      if (endOnStamps) {
+        const state = useGameStore.getState();
+        if (!state.sessionFinalized) state.finalizeSession();
+        useGameStore.setState({ pendingSessionEnd: true });
+      }
       const empty = resetStampRow();
       setUnlockedStamps(empty);
       void savePalStamps(profileId, empty);
@@ -532,7 +539,9 @@ export default function GameScreen() {
             {gameMode === 'infinite' ? (
               <>
                 <Text style={styles.counterText}>
-                  {totalCorrect}/{infiniteConfig.targetCorrect}
+                  {infiniteConfig.targetCorrect > 0
+                    ? `${totalCorrect}/${infiniteConfig.targetCorrect}`
+                    : `${totalCorrect}`}
                 </Text>
                 <Text style={styles.counterLabel}>correct</Text>
               </>
@@ -545,7 +554,11 @@ export default function GameScreen() {
           </View>
           {gameMode === 'infinite' && totalIncorrect > 0 && (
             <View style={[styles.counter, { backgroundColor: COLORS.coral, marginTop: SPACING.xs }]}>
-              <Text style={styles.counterText}>{totalIncorrect}/{infiniteConfig.maxIncorrect}</Text>
+              <Text style={styles.counterText}>
+                {infiniteConfig.maxIncorrect > 0
+                  ? `${totalIncorrect}/${infiniteConfig.maxIncorrect}`
+                  : `${totalIncorrect}`}
+              </Text>
               <Text style={styles.counterLabel}>misses</Text>
             </View>
           )}

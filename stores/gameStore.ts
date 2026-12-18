@@ -40,9 +40,20 @@ export interface LockedAdminConfig {
   dataset_id: string | null;
   cards_left_after_incorrect: number;
   step_down_on_repeat_miss?: boolean;
+  /**
+   * Infinite mode: first-try corrects to win.
+   * `0` = no correct-count win (play until another end condition).
+   */
   infinite_goal: number;
+  /**
+   * Infinite mode: incorrects that end the session.
+   * Omit → default 5. `0` = unlimited (guest marketing play).
+   */
+  max_incorrect?: number;
   /** First-try corrects that fill the Party meter / open the gift. Default 10. */
   corrects_to_gift?: number;
+  /** End the session after the Pal stamp row (patches) fills — guest default. */
+  end_on_stamp_row?: boolean;
 }
 
 interface GameState {
@@ -63,6 +74,8 @@ interface GameState {
   infiniteConfig: InfiniteConfig;
   /** First-try corrects to open gift / fill silhouette (from preset). */
   partyMeterCapacity: number;
+  /** When true, completing the 5-Pal stamp row ends the session. */
+  endOnStampRowComplete: boolean;
 
   exampleCards: ExampleCard[];
   drawPile: DrawCard[];
@@ -307,6 +320,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   gameMode: 'standard' as GameMode,
   infiniteConfig: { targetCorrect: 20, maxIncorrect: 5 },
   partyMeterCapacity: PARTY_METER_CAPACITY,
+  endOnStampRowComplete: false,
 
   exampleCards: [],
   drawPile: [],
@@ -377,6 +391,11 @@ export const useGameStore = create<GameState>((set, get) => ({
     );
     // Session length comes from DTT Admin preset only (infinite_goal / game_mode).
     setTokenCapacity(partyMeterCapacity);
+    // max_incorrect: omit → 5; explicit 0 → unlimited (no fail-out).
+    const maxIncorrect =
+      config.max_incorrect === undefined ? 5 : Math.max(0, config.max_incorrect);
+    // infinite_goal: 0 → no correct-count win.
+    const targetCorrect = Math.max(0, config.infinite_goal ?? 20);
     set({
       gameMode: config.game_mode ?? 'standard',
       numberOfPairs,
@@ -392,10 +411,11 @@ export const useGameStore = create<GameState>((set, get) => ({
       cardsLeftAfterIncorrect: config.cards_left_after_incorrect ?? 1,
       stepDownOnRepeatMiss: config.step_down_on_repeat_miss !== false,
       infiniteConfig: {
-        targetCorrect: config.infinite_goal ?? 20,
-        maxIncorrect: 5,
+        targetCorrect,
+        maxIncorrect,
       },
       partyMeterCapacity,
+      endOnStampRowComplete: config.end_on_stamp_row === true,
     });
   },
 
@@ -563,7 +583,12 @@ export const useGameStore = create<GameState>((set, get) => ({
       syncProgress(sessionId, newTotalCorrect, totalIncorrect, newCorrectFirstTry, newLongest, effectiveDeckSize);
 
       // Defer results navigation until celebration (and Present) finish.
-      if (gameMode === 'infinite' && newTotalCorrect >= infiniteConfig.targetCorrect) {
+      // targetCorrect <= 0 means no correct-count win (e.g. guest ends on stamps).
+      if (
+        gameMode === 'infinite' &&
+        infiniteConfig.targetCorrect > 0 &&
+        newTotalCorrect >= infiniteConfig.targetCorrect
+      ) {
         get().finalizeSession();
         set({ pendingSessionEnd: true });
       }
@@ -586,7 +611,12 @@ export const useGameStore = create<GameState>((set, get) => ({
       recordEvent(sessionId, 'incorrect', stimulusId, responseTime, missNumber, stimulusLabel);
       syncProgress(sessionId, totalCorrect, newTotalIncorrect, correctFirstTry, longestStreak, effectiveDeckSize);
 
-      if (gameMode === 'infinite' && newTotalIncorrect >= infiniteConfig.maxIncorrect) {
+      // maxIncorrect <= 0 means unlimited fails (guest marketing play).
+      if (
+        gameMode === 'infinite' &&
+        infiniteConfig.maxIncorrect > 0 &&
+        newTotalIncorrect >= infiniteConfig.maxIncorrect
+      ) {
         get().finalizeSession();
         set({ pendingSessionEnd: true, lastResult: 'incorrect' });
         return 'incorrect';

@@ -16,7 +16,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { FX_LOTTIE, pickSpriteAction } from '../../assets/rewards/cast';
 import { REWARD_PALETTE } from '../../assets/rewards/palette';
-import type { CharacterId } from '../../assets/rewards/castMeta';
+import { SQUAD, type CharacterId } from '../../assets/rewards/castMeta';
 import { TIMING, type RewardPlan } from '../../utils/rewardEngine';
 import { useReduceMotion } from '../../utils/reduceMotion';
 import { ConfettiCannons } from './ConfettiCannons';
@@ -229,22 +229,36 @@ export function StandardRewardOverlay({
         {showMatchJuice && (
           <View style={styles.centerColumn}>
             <View style={styles.duoRow}>
-              {plan.lead && (
-                <PalSquadActor
-                  character={plan.lead}
-                  size={leadSize}
-                  action={isGoodTry ? undefined : leadAction}
-                  fixedPose={isGoodTry ? 'good_try' : undefined}
-                  celebration={!!plan.centerMilestoneBurst || isPresent}
-                />
-              )}
-              {plan.variant && !isGoodTry && (
-                <PalSquadActor
-                  character={plan.variant}
-                  size={buddySize}
-                  action={buddyAction}
-                />
-              )}
+              {plan.showSquad
+                ? SQUAD.map((id) => (
+                    <PalSquadActor
+                      key={id}
+                      character={id}
+                      size={Math.round(leadSize * 0.62)}
+                      action={leadAction}
+                      celebration
+                    />
+                  ))
+                : (
+                  <>
+                    {plan.lead && (
+                      <PalSquadActor
+                        character={plan.lead}
+                        size={leadSize}
+                        action={isGoodTry ? undefined : leadAction}
+                        fixedPose={isGoodTry ? 'good_try' : undefined}
+                        celebration={!!plan.centerMilestoneBurst || isPresent}
+                      />
+                    )}
+                    {plan.variant && !isGoodTry && (
+                      <PalSquadActor
+                        character={plan.variant}
+                        size={buddySize}
+                        action={buddyAction}
+                      />
+                    )}
+                  </>
+                )}
             </View>
 
             {plan.wordPop && (

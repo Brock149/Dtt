@@ -59,6 +59,8 @@ export function PalStampReveal({
   const translateY = useSharedValue(-height * 0.04);
   const labelOpacity = useSharedValue(0);
   const completeOpacity = useSharedValue(0);
+  const squadOpacity = useSharedValue(0);
+  const [showSquad, setShowSquad] = useState(false);
   const landed = useRef(false);
   const finished = useRef(false);
 
@@ -83,14 +85,19 @@ export function PalStampReveal({
     const holdMs = reduceMotion ? 400 : rowComplete ? 1200 : 1000;
     const flyMs = reduceMotion ? 180 : 640;
     const settleMs = reduceMotion ? 100 : 380;
-    const completeHoldMs = rowComplete ? (reduceMotion ? 400 : 1200) : 0;
+    /** Full squad jump + confetti beat after the last stamp lands. */
+    const squadHoldMs = rowComplete ? (reduceMotion ? 700 : 2200) : 0;
+    const completeHoldMs = rowComplete ? (reduceMotion ? 400 : 900) : 0;
     const landScale = Math.max(0.18, STAMP_SLOT_SIZE / size);
 
     let landTimer: ReturnType<typeof setTimeout> | null = null;
     let doneTimer: ReturnType<typeof setTimeout> | null = null;
     let flyScaleTimer: ReturnType<typeof setTimeout> | null = null;
     let freezeTimer: ReturnType<typeof setTimeout> | null = null;
+    let squadTimer: ReturnType<typeof setTimeout> | null = null;
     let cancelled = false;
+    setShowSquad(false);
+    squadOpacity.value = 0;
 
     const runFly = (originX: number, originY: number) => {
       if (cancelled) return;
@@ -144,15 +151,28 @@ export function PalStampReveal({
       landTimer = setTimeout(() => {
         markLanded();
         if (rowComplete) {
-          completeOpacity.value = withSequence(
-            withTiming(1, { duration: 160 }),
-            withTiming(1, { duration: completeHoldMs }),
-            withTiming(0, { duration: 180 })
-          );
+          // Hide the tiny landed stamp; bring the full jumping squad on.
+          opacity.value = withTiming(0, { duration: 160 });
+          labelOpacity.value = withTiming(0, { duration: 120 });
+          squadTimer = setTimeout(() => {
+            if (cancelled) return;
+            setShowSquad(true);
+            squadOpacity.value = withTiming(1, { duration: 200 });
+            completeOpacity.value = withSequence(
+              withTiming(1, { duration: 160 }),
+              withTiming(1, { duration: completeHoldMs + squadHoldMs }),
+              withTiming(0, { duration: 180 })
+            );
+          }, 120);
         }
       }, landAt);
 
-      const doneAt = landAt + settleMs + completeHoldMs + (rowComplete ? 180 : 60);
+      const doneAt =
+        landAt +
+        settleMs +
+        completeHoldMs +
+        squadHoldMs +
+        (rowComplete ? 280 : 60);
       doneTimer = setTimeout(markDone, doneAt);
     };
 
@@ -176,6 +196,7 @@ export function PalStampReveal({
       if (doneTimer) clearTimeout(doneTimer);
       if (flyScaleTimer) clearTimeout(flyScaleTimer);
       if (freezeTimer) clearTimeout(freezeTimer);
+      if (squadTimer) clearTimeout(squadTimer);
     };
   }, [character, rowComplete, reduceMotion, height, width, size]);
 
@@ -198,30 +219,58 @@ export function PalStampReveal({
     transform: [{ scale: 0.9 + completeOpacity.value * 0.1 }],
   }));
 
+  const squadStyle = useAnimatedStyle(() => ({
+    opacity: squadOpacity.value,
+    transform: [{ scale: 0.88 + squadOpacity.value * 0.12 }],
+  }));
+
+  const squadPalSize = Math.round(short * (reduceMotion ? 0.18 : 0.2));
+
   return (
     <View ref={rootRef} style={styles.root} pointerEvents="none" collapsable={false}>
       {!reduceMotion && (
         <ConfettiCannons
-          count={rowComplete ? 22 : 18}
-          durationMs={rowComplete ? 3600 : 2400}
+          count={rowComplete ? (showSquad ? 36 : 22) : 18}
+          durationMs={rowComplete ? 4200 : 2400}
         />
       )}
 
-      <Animated.View style={[styles.palWrap, { width: size, height: size }, palStyle]}>
-        <PalSquadActor
-          character={character}
-          size={size}
-          action="cheer-jump"
-          frozen={frozen}
-          embedded
-          reduceMotionOverride={reduceMotion}
-        />
-      </Animated.View>
+      {!showSquad && (
+        <Animated.View style={[styles.palWrap, { width: size, height: size }, palStyle]}>
+          <PalSquadActor
+            character={character}
+            size={size}
+            action="cheer-jump"
+            frozen={frozen}
+            embedded
+            reduceMotionOverride={reduceMotion}
+          />
+        </Animated.View>
+      )}
 
-      <Animated.View style={[styles.labelWrap, labelStyle]}>
-        <Text style={styles.newTag}>NEW!</Text>
-        <Text style={styles.name}>{PAL_LABEL[character]}</Text>
-      </Animated.View>
+      {!showSquad && (
+        <Animated.View style={[styles.labelWrap, labelStyle]}>
+          <Text style={styles.newTag}>NEW!</Text>
+          <Text style={styles.name}>{PAL_LABEL[character]}</Text>
+        </Animated.View>
+      )}
+
+      {showSquad && (
+        <Animated.View style={[styles.squadWrap, squadStyle]}>
+          <View style={styles.squadRow}>
+            {SQUAD.map((id) => (
+              <PalSquadActor
+                key={id}
+                character={id}
+                size={squadPalSize}
+                action="cheer-jump"
+                embedded
+                reduceMotionOverride={reduceMotion}
+              />
+            ))}
+          </View>
+        </Animated.View>
+      )}
 
       {rowComplete && (
         <Animated.View style={[styles.completeWrap, completeStyle]}>
@@ -265,6 +314,18 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#1B4332',
     marginTop: 2,
+  },
+  squadWrap: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingBottom: STAMP_ROW_HEIGHT,
+  },
+  squadRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    gap: 4,
   },
   completeWrap: {
     position: 'absolute',
