@@ -3,7 +3,7 @@ import {
   applyTokenGain,
   CELEBRATION_POOL,
   classifyOutcome,
-  pickCelebrationVariant,
+  pickJumpDuo,
   planReward,
   resolveStreakMilestone,
   PARTY_METER_CAPACITY,
@@ -29,25 +29,29 @@ describe('classifyOutcome', () => {
   });
 });
 
-describe('pickCelebrationVariant (cast rotation)', () => {
+describe('pickJumpDuo (jump-joy cast rotation)', () => {
   it('never immediately repeats either of the last two', () => {
-    let lastTwo: ReturnType<typeof pickCelebrationVariant>['nextLastTwo'] = [];
+    let lastTwo: ReturnType<typeof pickJumpDuo>['nextLastTwo'] = [];
     for (let i = 0; i < 60; i++) {
-      const { variant, nextLastTwo } = pickCelebrationVariant(lastTwo, () => 0.37);
-      expect(lastTwo.includes(variant)).toBe(false);
+      const { lead, variant, nextLastTwo } = pickJumpDuo(lastTwo, () => 0.37);
+      if (lastTwo.length === 2) {
+        expect(lastTwo.includes(lead)).toBe(false);
+        expect(lastTwo.includes(variant)).toBe(false);
+      }
       lastTwo = nextLastTwo;
     }
   });
 
-  it('can eventually use every cast member', () => {
+  it('can eventually use every jump-set pal', () => {
     const used = new Set<string>();
-    let lastTwo: ReturnType<typeof pickCelebrationVariant>['nextLastTwo'] = [];
+    let lastTwo: ReturnType<typeof pickJumpDuo>['nextLastTwo'] = [];
     let seed = 0;
     for (let i = 0; i < 400; i++) {
-      const { variant, nextLastTwo } = pickCelebrationVariant(lastTwo, () => {
+      const { lead, variant, nextLastTwo } = pickJumpDuo(lastTwo, () => {
         seed = (seed * 17 + 3) % 1000;
         return seed / 1000;
       });
+      used.add(lead);
       used.add(variant);
       lastTwo = nextLastTwo;
     }
@@ -79,7 +83,7 @@ describe('applyTokenGain (Party meter)', () => {
 });
 
 describe('planReward Party Arcade', () => {
-  it('independent correct is a BIG visible moment with Zoom lead + buddy', () => {
+  it('independent correct is a BIG visible moment with a 2-pal jump duo', () => {
     const plan = planReward({
       outcome: 'independent_correct',
       streakAfter: 1,
@@ -92,9 +96,11 @@ describe('planReward Party Arcade', () => {
     expect(plan.durationMs).toBeGreaterThanOrEqual(1400);
     expect(plan.wordPop).toBeTruthy();
     expect(plan.particleCount).toBeGreaterThanOrEqual(40);
-    expect(plan.lead).toBe('zoom');
+    expect(plan.lead).not.toBeNull();
     expect(plan.variant).not.toBeNull();
-    expect(plan.variant).not.toBe('zoom');
+    expect(plan.variant).not.toBe(plan.lead);
+    expect(CELEBRATION_POOL).toContain(plan.lead!);
+    expect(CELEBRATION_POOL).toContain(plan.variant!);
     expect(plan.showSquad).toBe(false);
   });
 

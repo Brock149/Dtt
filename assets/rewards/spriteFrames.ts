@@ -2,7 +2,7 @@
  * AUTO-GENERATED — discrete 512 WebP frames for fixed-source bank.
  */
 
-import type { CharacterId, SpriteActionId } from './castMeta';
+import { SPRITE_ACTIONS, type CharacterId, type SpriteActionId } from './castMeta';
 
 type FrameMod = ReturnType<typeof require>;
 
@@ -563,11 +563,12 @@ export const PAL_SPRITE_FRAMES: Record<
   },
 };
 
+/** Prefetch only live reward actions (jump-joy) — parked dances stay cold. */
 export function allSpriteFrameModules(): number[] {
   const out: number[] = [];
   for (const char of Object.keys(PAL_SPRITE_FRAMES) as CharacterId[]) {
-    for (const action of Object.keys(PAL_SPRITE_FRAMES[char]) as SpriteActionId[]) {
-      for (const mod of PAL_SPRITE_FRAMES[char][action]) {
+    for (const action of SPRITE_ACTIONS) {
+      for (const mod of PAL_SPRITE_FRAMES[char][action] ?? []) {
         if (typeof mod === 'number') out.push(mod);
       }
     }

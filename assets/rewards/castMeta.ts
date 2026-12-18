@@ -22,7 +22,7 @@ export type SpriteActionId =
 
 export type FxId = 'confetti_cannon' | 'starburst' | 'finale_confetti';
 
-/** Lead always Zoom; cheerleaders rotate without immediate last-2 repeats. */
+/** Good-try / finale still uses Zoom as the default face. */
 export const LEAD_CHARACTER: CharacterId = 'zoom';
 
 export const CHEERLEADER_POOL: readonly CharacterId[] = [
@@ -35,6 +35,7 @@ export const CHEERLEADER_POOL: readonly CharacterId[] = [
 /** @deprecated alias — cheerleader rotation pool */
 export const CHARACTER_POOL = CHEERLEADER_POOL;
 
+/** Finished jump-joy cast — reward picker draws 2 at a time from this set. */
 export const SQUAD: readonly CharacterId[] = [
   'zoom',
   'pop',
@@ -46,8 +47,14 @@ export const SQUAD: readonly CharacterId[] = [
 /** @deprecated still-pose cycle — celebrations use SPRITE_ACTIONS now. */
 export const POSE_CYCLE: readonly PoseId[] = ['cheer', 'jump', 'dance', 'wow'] as const;
 
-export const SPRITE_ACTIONS: readonly SpriteActionId[] = [
-  'cheer-jump',
+/**
+ * Live reward actions. Only jump-joy (cheer-jump) for now —
+ * other dances stay on disk until redone like the jump recipe.
+ */
+export const SPRITE_ACTIONS: readonly SpriteActionId[] = ['cheer-jump'] as const;
+
+/** Parked until redo — not used by the reward picker. */
+export const PARKED_SPRITE_ACTIONS: readonly SpriteActionId[] = [
   'dance',
   'clap',
   'spin-wave',
@@ -84,13 +91,37 @@ export const WORD_POOL = [
   'LET’S GO!',
 ] as const;
 
-/** Pick a sprite action, optionally avoiding one just used. */
+/** Pick a live sprite action (jump-joy only for now). */
 export function pickSpriteAction(
   avoid?: SpriteActionId | null,
   random: () => number = Math.random
 ): SpriteActionId {
   const pool = avoid
     ? SPRITE_ACTIONS.filter((a) => a !== avoid)
-    : SPRITE_ACTIONS;
+    : [...SPRITE_ACTIONS];
+  // With a single live action, avoid may empty the pool — fall back to jump-joy.
+  if (pool.length === 0) return SPRITE_ACTIONS[0];
   return pool[Math.floor(random() * pool.length)] ?? SPRITE_ACTIONS[0];
+}
+
+/**
+ * Pick 2 distinct Pals from the finished jump-joy set.
+ * Avoids immediate repeats of either of the last two shown.
+ */
+export function pickJumpDuo(
+  lastTwo: readonly CharacterId[],
+  random: () => number = Math.random
+): { lead: CharacterId; variant: CharacterId; nextLastTwo: CharacterId[] } {
+  const blocked = new Set(lastTwo.slice(-2));
+  let candidates = SQUAD.filter((id) => !blocked.has(id));
+  if (candidates.length < 2) candidates = [...SQUAD];
+
+  const firstIdx = Math.floor(random() * candidates.length) % candidates.length;
+  const lead = candidates[firstIdx];
+  const rest = candidates.filter((id) => id !== lead);
+  const secondPool = rest.length > 0 ? rest : SQUAD.filter((id) => id !== lead);
+  const secondIdx = Math.floor(random() * secondPool.length) % secondPool.length;
+  const variant = secondPool[secondIdx];
+
+  return { lead, variant, nextLastTwo: [lead, variant] };
 }

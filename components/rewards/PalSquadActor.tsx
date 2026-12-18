@@ -27,11 +27,11 @@ import { useReduceMotion } from '../../utils/reduceMotion';
 interface PalSquadActorProps {
   character: CharacterId;
   size: number;
-  /** Looping sprite action. Defaults to bounce-wiggle. */
+  /** Looping sprite action. Defaults to cheer-jump (jump-joy). */
   action?: SpriteActionId;
   /** Still-image fallback (e.g. good_try) — skips sprite loop. */
   fixedPose?: PoseId;
-  /** Prefer cheer-jump (ZOOM: jump-joy fist-pump bank) when celebrating. */
+  /** Kept for callers; live pool is jump-joy only. */
   celebration?: boolean;
   /** Stop looping and hold the current frame. */
   frozen?: boolean;
@@ -157,8 +157,7 @@ export function PalSquadActor({
 }: PalSquadActorProps) {
   const reduceMotionHook = useReduceMotion();
   const reduceMotion = reduceMotionOverride ?? reduceMotionHook;
-  const resolvedAction: SpriteActionId =
-    action ?? (celebration ? 'cheer-jump' : 'bounce-wiggle');
+  const resolvedAction: SpriteActionId = action ?? 'cheer-jump';
   const frames = PAL_SPRITE_FRAMES[character][resolvedAction];
   const still =
     fixedPose != null

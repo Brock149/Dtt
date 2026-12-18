@@ -18,11 +18,13 @@ export {
   SQUAD,
   POSE_CYCLE,
   SPRITE_ACTIONS,
+  PARKED_SPRITE_ACTIONS,
   SPRITE_TILE,
   SPRITE_FRAME_COUNT,
   SPRITE_FPS,
   WORD_POOL,
   pickSpriteAction,
+  pickJumpDuo,
   hasBakedShadow,
 } from './castMeta';
 

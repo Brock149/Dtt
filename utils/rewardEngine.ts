@@ -3,9 +3,10 @@
  */
 
 import {
-  CHEERLEADER_POOL,
   LEAD_CHARACTER,
+  SQUAD,
   WORD_POOL,
+  pickJumpDuo,
   type CharacterId,
 } from '../assets/rewards/castMeta';
 
@@ -19,8 +20,9 @@ export type CelebrationVariant = CharacterId;
 
 export type StreakMilestone = null | 3 | 5 | 10 | 'plus5';
 
-export const CELEBRATION_POOL = CHEERLEADER_POOL;
-export const CHARACTER_POOL = CHEERLEADER_POOL;
+/** Jump-joy reward cast (all finished Pals). */
+export const CELEBRATION_POOL = SQUAD;
+export const CHARACTER_POOL = SQUAD;
 
 export const PARTY_METER_CAPACITY = 10;
 /** @deprecated alias — prefer PARTY_METER_CAPACITY */
@@ -66,19 +68,19 @@ export function classifyOutcome(opts: {
   return 'independent_correct';
 }
 
-/** Rotate cheerleaders (not Zoom) — no immediate last-two repeats. */
+/**
+ * @deprecated Prefer pickJumpDuo — rewards now pick 2 from the full jump set.
+ * Kept for old tests / callers that only need one buddy id.
+ */
 export function pickCelebrationVariant(
   lastTwo: readonly CharacterId[],
   random: () => number = Math.random
 ): { variant: CharacterId; nextLastTwo: CharacterId[] } {
-  const blocked = new Set(lastTwo.slice(-2));
-  let candidates = CHEERLEADER_POOL.filter((v) => !blocked.has(v));
-  if (candidates.length === 0) candidates = [...CHEERLEADER_POOL];
-  const idx = Math.floor(random() * candidates.length) % candidates.length;
-  const variant = candidates[idx];
-  const nextLastTwo = [...lastTwo.slice(-1), variant];
+  const { variant, nextLastTwo } = pickJumpDuo(lastTwo, random);
   return { variant, nextLastTwo };
 }
+
+export { pickJumpDuo };
 
 export function pickWord(random: () => number = Math.random): string {
   const i = Math.floor(random() * WORD_POOL.length) % WORD_POOL.length;
@@ -115,9 +117,9 @@ export function pickVocalLine(random: () => number = Math.random): string {
 export interface RewardPlan {
   outcome: RewardOutcome;
   durationMs: number;
-  /** Cheerleader id (or null). Lead is always Zoom when showLead. */
+  /** Second Pal from the jump-joy duo (or null). */
   variant: CharacterId | null;
-  /** Always Zoom for corrects. */
+  /** First Pal from the jump-joy duo (Zoom for good-try). */
   lead: CharacterId | null;
   /** Meter-full celebration after present opens: entire Pal Squad. */
   showSquad: boolean;
@@ -220,7 +222,7 @@ export function planReward(input: PlanInput): RewardPlan {
     };
   }
 
-  const { variant, nextLastTwo } = pickCelebrationVariant(input.lastTwo, random);
+  const { lead, variant, nextLastTwo } = pickJumpDuo(input.lastTwo, random);
   const milestone = resolveStreakMilestone(input.streakAfter);
   const tokenResult = applyTokenGain(input.tokensBefore);
   // Pitch climb disabled — every correct uses default pitch.
@@ -267,7 +269,7 @@ export function planReward(input: PlanInput): RewardPlan {
     outcome: 'independent_correct',
     durationMs,
     variant,
-    lead: LEAD_CHARACTER,
+    lead,
     showSquad: false,
     showPresent: tokenResult.exchanged,
     centerMilestoneBurst,

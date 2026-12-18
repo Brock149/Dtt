@@ -1,16 +1,64 @@
 import { describe, expect, it } from 'vitest';
-import { pickSpriteAction, SPRITE_ACTIONS } from '../assets/rewards/castMeta';
+import {
+  PARKED_SPRITE_ACTIONS,
+  pickJumpDuo,
+  pickSpriteAction,
+  SPRITE_ACTIONS,
+  SQUAD,
+} from '../assets/rewards/castMeta';
 
 describe('pickSpriteAction', () => {
-  it('returns a known action', () => {
+  it('only returns live jump-joy actions', () => {
+    expect(SPRITE_ACTIONS).toEqual(['cheer-jump']);
     expect(SPRITE_ACTIONS).toContain(pickSpriteAction());
   });
 
-  it('can avoid the last action', () => {
-    const avoid = 'clap' as const;
-    for (let i = 0; i < 20; i++) {
-      expect(pickSpriteAction(avoid, () => i / 20)).not.toBe(avoid);
+  it('falls back to cheer-jump when avoid empties the pool', () => {
+    expect(pickSpriteAction('cheer-jump')).toBe('cheer-jump');
+  });
+
+  it('keeps other dances parked (not in the live pool)', () => {
+    for (const parked of PARKED_SPRITE_ACTIONS) {
+      expect(SPRITE_ACTIONS).not.toContain(parked);
     }
   });
 });
 
+describe('pickJumpDuo', () => {
+  it('picks two distinct pals from the jump set', () => {
+    for (let i = 0; i < 40; i++) {
+      const { lead, variant } = pickJumpDuo([], () => i / 40);
+      expect(SQUAD).toContain(lead);
+      expect(SQUAD).toContain(variant);
+      expect(lead).not.toBe(variant);
+    }
+  });
+
+  it('avoids immediate repeats of either of the last two', () => {
+    let lastTwo: ReturnType<typeof pickJumpDuo>['nextLastTwo'] = [];
+    for (let i = 0; i < 60; i++) {
+      const { lead, variant, nextLastTwo } = pickJumpDuo(lastTwo, () => 0.37);
+      if (lastTwo.length === 2) {
+        expect(lastTwo.includes(lead)).toBe(false);
+        expect(lastTwo.includes(variant)).toBe(false);
+      }
+      lastTwo = nextLastTwo;
+    }
+  });
+
+  it('can eventually use every jump-set pal', () => {
+    const used = new Set<string>();
+    let lastTwo: ReturnType<typeof pickJumpDuo>['nextLastTwo'] = [];
+    let seed = 0;
+    for (let i = 0; i < 400; i++) {
+      const { lead, variant, nextLastTwo } = pickJumpDuo(lastTwo, () => {
+        seed = (seed * 17 + 3) % 1000;
+        return seed / 1000;
+      });
+      used.add(lead);
+      used.add(variant);
+      lastTwo = nextLastTwo;
+    }
+    expect(used.size).toBe(SQUAD.length);
+  });
+});

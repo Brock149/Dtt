@@ -56,11 +56,10 @@ export function StandardRewardOverlay({
   const leadSize = Math.round(short * (plan.characterScale || 0.38));
   const buddySize = Math.round(leadSize * 0.72);
 
-  // Rotate sprite actions per celebration; lead + buddy use different loops.
+  // Jump-joy only for now (other dances parked).
   const { leadAction, buddyAction } = useMemo(() => {
-    const lead = pickSpriteAction();
-    const buddy = pickSpriteAction(lead);
-    return { leadAction: lead, buddyAction: buddy };
+    const jump = pickSpriteAction();
+    return { leadAction: jump, buddyAction: jump };
   }, [plan]);
 
   const wordScale = useSharedValue(0.2);
