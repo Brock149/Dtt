@@ -1,8 +1,11 @@
-"""Remove third-leg / crotch nubs from WIGGLE jump keys (launch, rise, land-mid).
+"""Restore continuous crotch on WIGGLE jump keys (launch / rise / land-mid).
 
-Raises a smooth U between the outer two feet (~60px above foot tips), fills with
-per-column local body color, redraws one crotch outline. No patch transplant.
-Backs up once to scripts/art-src/wiggle-jump-joy/_pre-crotch-fix/.
+Source keys have a white screen-tear gap between the legs (and often a mid nub).
+Rebuild a smooth U like takeoff-mid / land-touch via polygon fill + outline stroke:
+solid body above, dark outline on the U, white only below. Keep 2 outer legs.
+
+Always reads from _pre-crotch-fix/ backups. Does NOT restore bak pixels inside the
+seal band (that would bring the tear back).
 """
 from __future__ import annotations
 
@@ -13,6 +16,12 @@ from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = Path(__file__).resolve().parents[1] / "scripts" / "art-src" / "wiggle-jump-joy"
 BAK = ROOT / "_pre-crotch-fix"
+
+LIFTS = {
+    "launch": 50.0,
+    "rise": 72.0,
+    "land-mid": 50.0,
+}
 
 
 def fg_mask(rgb: np.ndarray) -> np.ndarray:
@@ -78,113 +87,125 @@ def outline_color(rgb: np.ndarray, fg: np.ndarray) -> tuple[int, int, int]:
     return tuple(int(x) for x in np.median(rgb[dark], axis=0))
 
 
-def local_body_color(rgb: np.ndarray, x: int, y_hi: int, y_lo: int) -> np.ndarray:
-    """Median non-outline body pixel in a column band."""
-    band = rgb[max(0, y_hi) : max(0, y_lo), x]
-    if len(band) == 0:
-        return np.array([160, 226, 203], dtype=np.uint8)
-    s = band.sum(axis=1)
-    spread = band.max(axis=1) - band.min(axis=1)
-    keep = (s > 320) & (s < 720) & (spread < 90)
-    if keep.sum() < 3:
-        keep = s > 280
+def body_color_global(rgb: np.ndarray, fg: np.ndarray, y0: int, y1: int) -> np.ndarray:
+    band = rgb[y0:y1]
+    mask = fg[y0:y1]
+    s = band.sum(axis=2)
+    spread = band.max(axis=2) - band.min(axis=2)
+    keep = mask & (s > 360) & (s < 700) & (spread < 80)
+    if keep.sum() < 30:
+        keep = mask & (s > 320) & (s < 720)
     if keep.sum() < 1:
         return np.array([160, 226, 203], dtype=np.uint8)
     return np.median(band[keep], axis=0).astype(np.uint8)
 
 
-def fix_one(path: Path) -> Image.Image:
-    rgb = np.array(Image.open(path).convert("RGB"))
-    fg = fg_mask(rgb)
+def build_u(
+    left: int, right: int, foot_y: int, lift: float, w: int, mid_peaks: list[tuple[int, int]]
+):
+    gap_lo = left + 30
+    gap_hi = right - 30
+    for mx, _ in mid_peaks:
+        gap_lo = min(gap_lo, mx - 45)
+        gap_hi = max(gap_hi, mx + 45)
+    gap_lo = max(gap_lo, left + 18)
+    gap_hi = min(gap_hi, right - 18)
+    width = max(1, gap_hi - gap_lo)
+    crotch_y = foot_y - lift
+    target = np.full(w, -1.0, np.float64)
+    for i, x in enumerate(range(gap_lo, gap_hi + 1)):
+        t = i / width
+        arch = 5.0 * (1.0 - 4.0 * (t - 0.5) ** 2)
+        et = min(t, 1.0 - t) / 0.22
+        et = float(np.clip(et, 0.0, 1.0))
+        et = et * et * (3 - 2 * et)
+        # Join above the sole so the U doesn't mint false foot peaks at the edges
+        foot_join = foot_y - 18
+        target[x] = (crotch_y - arch) * et + foot_join * (1.0 - et)
+    for x in range(gap_lo, gap_hi + 1):
+        lo, hi = max(gap_lo, x - 5), min(gap_hi, x + 5)
+        target[x] = float(np.mean(target[lo : hi + 1]))
+    return gap_lo, gap_hi, target, crotch_y
+
+
+def fix_one(path: Path, key_name: str) -> Image.Image:
+    orig = np.array(Image.open(path).convert("RGB"))
+    fg = fg_mask(orig)
     edge = bottom_edge(fg)
-    h, w = rgb.shape[:2]
+    h, w = orig.shape[:2]
     xs = np.where(edge >= 0)[0]
     x0, x1 = int(xs.min()), int(xs.max())
     foot_y = int(edge[xs].max())
     peaks = find_foot_peaks(edge, x0, x1, foot_y)
     print(path.name, "peaks", peaks, "foot_y", foot_y)
-    if len(peaks) < 2:
-        return Image.fromarray(rgb)
 
-    mid_peaks = peaks[1:-1]
-    gap_lo = peaks[0][0] + 22
-    gap_hi = peaks[-1][0] - 22
-    for mx, _ in mid_peaks:
-        gap_lo = min(gap_lo, mx - 26)
-        gap_hi = max(gap_hi, mx + 26)
-    gap_lo = max(gap_lo, peaks[0][0] + 18)
-    gap_hi = min(gap_hi, peaks[-1][0] - 18)
-    width = max(1, gap_hi - gap_lo)
+    left_x, right_x = peaks[0][0], peaks[-1][0]
+    mid_peaks = peaks[1:-1] if len(peaks) >= 3 else []
+    lift = LIFTS.get(key_name, 50.0)
+    gap_lo, gap_hi, target, crotch_y = build_u(left_x, right_x, foot_y, lift, w, mid_peaks)
+    ol = outline_color(orig, fg)
+    body = body_color_global(orig, fg, foot_y - 180, foot_y - 80)
+    print(
+        path.name,
+        f"gap {gap_lo}-{gap_hi}",
+        f"crotch~{int(crotch_y)}",
+        f"lift~{lift}",
+        f"body={tuple(int(x) for x in body)}",
+    )
 
-    # High flat crotch so nothing hangs as a center lobe between the feet.
-    # Soft ease only in the outer 12% to meet each foot's inner wall.
-    lift = 68.0
-    crotch_y = foot_y - lift
+    base = Image.fromarray(orig).convert("RGBA")
 
-    target = np.zeros(w, np.float64)
-    for i, x in enumerate(range(gap_lo, gap_hi + 1)):
-        t = i / width
-        # Almost flat; tiny upward arch at center (concave underbelly)
-        arch = 6.0 * (1.0 - 4.0 * (t - 0.5) ** 2)  # +6px higher at center
-        # Ease into foot roots over outer 12%
-        edge = min(t, 1.0 - t) / 0.12
-        edge = float(np.clip(edge, 0.0, 1.0))
-        foot_join = crotch_y + 10  # slight drop only at very edge into the foot
-        target[x] = (crotch_y - arch) * edge + foot_join * (1.0 - edge)
-
+    wipe = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    wd = ImageDraw.Draw(wipe)
+    wipe_poly = [(gap_lo, int(round(target[gap_lo])) - 2)]
     for x in range(gap_lo, gap_hi + 1):
-        lo, hi = max(gap_lo, x - 4), min(gap_hi, x + 4)
-        target[x] = float(np.mean(target[lo : hi + 1]))
+        wipe_poly.append((x, int(round(target[x])) - 2))
+    wipe_poly += [(gap_hi, h), (gap_lo, h)]
+    wd.polygon(wipe_poly, fill=(255, 255, 255, 255))
+    arr = np.array(Image.alpha_composite(base, wipe).convert("RGB"))
 
-    ol = outline_color(rgb, fg)
-    print(path.name, f"gap {gap_lo}-{gap_hi}", f"crotch~{int(crotch_y)}")
-
-    out = rgb.copy()
-
-    # Per column: wipe below U, kill crease above, fill with local body color
-    clear_up = 60
+    top_y = int(crotch_y - 40)
+    poly = [(gap_lo, top_y)]
     for x in range(gap_lo, gap_hi + 1):
-        ty = int(round(target[x]))
-        fill = local_body_color(rgb, x, ty - clear_up - 30, ty - clear_up)
-        # Clear crease band + below
-        y_clear0 = max(0, ty - clear_up)
-        out[y_clear0:h, x] = 255
-        # Fill body down to just above outline
-        out[y_clear0 : max(y_clear0 + 1, ty - 2), x] = fill
+        poly.append((x, int(round(target[x]))))
+    poly.append((gap_hi, top_y))
+    fill_img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    ImageDraw.Draw(fill_img).polygon(
+        poly, fill=(int(body[0]), int(body[1]), int(body[2]), 255)
+    )
+    arr = np.array(Image.alpha_composite(Image.fromarray(arr).convert("RGBA"), fill_img).convert("RGB"))
 
-    # Soften fill horizontally in mid so no vertical banding
-    mid_lo = gap_lo + int(0.1 * width)
-    mid_hi = gap_hi - int(0.1 * width)
-    for x in range(mid_lo, mid_hi + 1):
+    # Outside gap: keep bak. Inside gap: do NOT restore bak seal-band (holes live there).
+    for x in range(w):
+        if x < gap_lo or x > gap_hi:
+            arr[:, x] = orig[:, x]
+            continue
         ty = int(round(target[x]))
-        y0 = max(0, ty - clear_up)
-        for y in range(y0, ty - 2):
-            x0b, x1b = max(mid_lo, x - 2), min(mid_hi, x + 2)
-            out[y, x] = np.median(out[y, x0b : x1b + 1], axis=0)
+        restore_to = max(0, min(ty - 40, top_y - 2))
+        arr[:restore_to, x] = orig[:restore_to, x]
+        if ty + 2 < h:
+            arr[ty + 2 :, x] = 255
 
-    # Draw crotch outline
     overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(overlay)
-    pts = [(x, int(round(target[x]))) for x in range(gap_lo, gap_hi + 1)]
-    draw.line(pts, fill=ol + (255,), width=3, joint="curve")
+    ImageDraw.Draw(overlay).line(
+        [(x, int(round(target[x]))) for x in range(gap_lo, gap_hi + 1)],
+        fill=ol + (255,),
+        width=5,
+        joint="curve",
+    )
     overlay = overlay.filter(ImageFilter.GaussianBlur(0.35))
-    base = Image.fromarray(out).convert("RGBA")
-    arr = np.array(Image.alpha_composite(base, overlay).convert("RGB"))
+    arr = np.array(Image.alpha_composite(Image.fromarray(arr).convert("RGBA"), overlay).convert("RGB"))
 
-    # White below outline; scrub dark crumbs in clear band
+    ol_a = np.array(ol, dtype=np.uint8)
     for x in range(gap_lo, gap_hi + 1):
         ty = int(round(target[x]))
-        arr[ty + 2 : h, x] = 255
-        if mid_lo <= x <= mid_hi:
-            for y in range(max(0, ty - clear_up), ty - 2):
-                if int(arr[y, x].sum()) < 280:
-                    arr[y, x] = local_body_color(arr, x, ty - clear_up - 20, ty - clear_up)
-
-    edge2 = bottom_edge(fg_mask(arr))
-    for x in range(gap_lo, gap_hi + 1):
-        ty = int(round(target[x]))
-        if edge2[x] > ty + 2:
-            arr[ty + 2 : edge2[x] + 5, x] = 255
+        for y in range(max(0, ty - 5), ty):
+            arr[y, x] = body
+        arr[ty, x] = ol_a
+        if ty + 1 < h:
+            arr[ty + 1, x] = ((ol_a.astype(np.int16) + 255) // 2).astype(np.uint8)
+        if ty + 2 < h:
+            arr[ty + 2 :, x] = 255
 
     return Image.fromarray(arr)
 
@@ -192,21 +213,39 @@ def fix_one(path: Path) -> Image.Image:
 def main() -> None:
     BAK.mkdir(exist_ok=True)
     for name in ("launch", "rise", "land-mid"):
-        src = ROOT / f"{name}.jpg"
         bak = BAK / f"{name}.jpg"
         if not bak.exists():
-            Image.open(src).save(bak, quality=95)
-        fixed = fix_one(bak)
-        fixed.save(src, quality=95)
-        print("wrote", src)
+            raise SystemExit(f"missing backup {bak}")
+        fixed = fix_one(bak, name)
+        fixed.save(ROOT / f"{name}.jpg", quality=95)
+        print("wrote", ROOT / f"{name}.jpg")
 
-    print("\n--- after peaks ---")
-    for name in ("takeoff-mid", "launch", "rise", "land-mid"):
+    print("\n--- QA ---")
+    for name in ("takeoff-mid", "launch", "rise", "land-mid", "land-touch"):
         a = np.array(Image.open(ROOT / f"{name}.jpg").convert("RGB"))
         edge = bottom_edge(fg_mask(a))
         xs = np.where(edge >= 0)[0]
-        peaks = find_foot_peaks(edge, int(xs.min()), int(xs.max()), int(edge[xs].max()))
-        print(name, len(peaks), peaks)
+        foot_y = int(edge[xs].max())
+        peaks = find_foot_peaks(edge, int(xs.min()), int(xs.max()), foot_y)
+        if len(peaks) < 2:
+            print(name, "peaks", peaks)
+            continue
+        lo, hi = peaks[0][0] + 30, peaks[-1][0] - 30
+        expected = edge.astype(np.float64).copy()
+        for x in range(lo, hi + 1):
+            vals = edge[max(lo, x - 8) : min(hi, x + 8) + 1]
+            vals = vals[vals >= 0]
+            expected[x] = float(np.median(vals))
+        notches = sum(1 for x in range(lo, hi + 1) if edge[x] < expected[x] - 2)
+        holes = sum(
+            1
+            for x in range(lo, hi + 1)
+            if edge[x] >= 5 and (a[edge[x] - 5 : edge[x], x].min(axis=1) > 220).any()
+        )
+        mid = edge[lo : hi + 1]
+        mid = mid[mid >= 0]
+        lift = foot_y - int(np.median(mid)) if len(mid) else -1
+        print(name, f"n={len(peaks)}", peaks, f"lift~{lift}", f"notches={notches}", f"holes={holes}")
 
 
 if __name__ == "__main__":
