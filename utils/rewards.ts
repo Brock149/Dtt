@@ -5,7 +5,6 @@ import {
   INDEPENDENT_VOLUME,
 } from './sound';
 import type { RewardPlan } from './rewardEngine';
-import { getReduceMotion } from './reduceMotion';
 
 export {
   resolveRewardTier,
@@ -65,18 +64,7 @@ export async function playRewardFeedback(plan: RewardPlan): Promise<void> {
   const prompted = plan.outcome === 'prompted_or_after_error_correct';
   const volume = prompted ? PROMPTED_VOLUME : INDEPENDENT_VOLUME;
 
-  // Start SFX first — do not await haptics before sound (Android latency).
+  // One ding per correct answer. Extra delayed replays sounded like a second ding.
   void playRewardSound({ volume, pitchSemitones: 0 });
   void playPlanHaptics(plan);
-
-  if (plan.outcome === 'independent_correct' && !getReduceMotion()) {
-    setTimeout(() => {
-      void playRewardSound({ volume, pitchSemitones: 0 });
-    }, 90);
-    if (plan.milestone != null || plan.tokenExchange || plan.edgeFireLevel >= 2) {
-      setTimeout(() => {
-        void playRewardSound({ volume, pitchSemitones: 0 });
-      }, 180);
-    }
-  }
 }
