@@ -73,13 +73,23 @@ const FrameLayer = React.memo(function FrameLayer({
     if (reduceMotion || count < 2) {
       return { opacity: index === 0 ? 1 : 0 };
     }
-    const current = Math.floor(progress.value) % Math.max(1, count);
-    return { opacity: current === index ? 1 : 0 };
+    // Keep every bank Image slightly visible so Android does not free the
+    // decoded bitmap while opacity is 0. Under long-session memory pressure,
+    // opacity-0 frames were recycled and came back blank for hundreds of ms
+    // (celebration Pals vanishing mid-jump). Warm opacity stays below notice.
+    const safeCount = Math.max(1, count);
+    const raw = Math.floor(progress.value);
+    const current = Number.isFinite(raw) ? ((raw % safeCount) + safeCount) % safeCount : 0;
+    const next = (current + 1) % safeCount;
+    if (index === current) return { opacity: 1 };
+    if (index === next || index === 0) return { opacity: 0.02 };
+    return { opacity: 0.01 };
   }, [count, index, reduceMotion]);
 
   return (
     <AnimatedImage
       source={src}
+      collapsable={false}
       style={[
         styles.buf,
         {
@@ -153,6 +163,7 @@ const FixedSourceFrameBank = React.memo(function FixedSourceFrameBank({
 
   return (
     <View
+      collapsable={false}
       style={{ width: drawSize, height: drawSize, overflow: 'visible' }}
       accessibilityLabel={label}
     >
@@ -197,13 +208,16 @@ export const PalSquadActor = React.memo(function PalSquadActor({
         PAL_SQUAD_IMAGES.zoom.cheer!
       : null;
 
-  const scaleX = useSharedValue(embedded ? 1 : 0.35);
-  const scaleY = useSharedValue(embedded ? 1 : 0.35);
+  // Celebration / embedded: stay opaque. A 0→1 entrance on remount looked like
+  // pals vanishing mid-session when the reward tree re-rendered.
+  const skipFadeIn = embedded || celebration;
+  const scaleX = useSharedValue(skipFadeIn ? 1 : 0.35);
+  const scaleY = useSharedValue(skipFadeIn ? 1 : 0.35);
   const rot = useSharedValue(0);
-  const opacity = useSharedValue(embedded ? 1 : 0);
+  const opacity = useSharedValue(skipFadeIn ? 1 : 0);
 
   useEffect(() => {
-    if (embedded) {
+    if (skipFadeIn) {
       opacity.value = 1;
       scaleX.value = 1;
       scaleY.value = 1;
@@ -235,7 +249,7 @@ export const PalSquadActor = React.memo(function PalSquadActor({
       -1,
       false
     );
-  }, [character, resolvedAction, reduceMotion, embedded]);
+  }, [character, resolvedAction, reduceMotion, skipFadeIn]);
 
   const animStyle = useAnimatedStyle(() => ({
     opacity: opacity.value,

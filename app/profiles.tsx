@@ -7,11 +7,17 @@ import {
   ScrollView,
   Animated,
   ActivityIndicator,
+  Linking,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { COLORS, SPACING, FONT_SIZE, BORDER_RADIUS } from '../constants/theme';
+import { DTT_ADMIN_WEB_URL } from '../constants/adminLinks';
 import { useAuthStore } from '../stores/authStore';
 import { useProfileStore } from '../stores/profileStore';
+
+function openDttAdmin() {
+  void Linking.openURL(DTT_ADMIN_WEB_URL);
+}
 
 export default function ProfilesScreen() {
   const router = useRouter();
@@ -52,10 +58,17 @@ export default function ProfilesScreen() {
           <Text style={styles.emptyEmoji}>👶</Text>
           <Text style={styles.emptyTitle}>No Players Found</Text>
           <Text style={styles.emptyDesc}>
-            Create child profiles in the{' '}
-            <Text style={{ fontWeight: '900', color: COLORS.blue }}>DTT Admin</Text> app, then sign
-            in here with the same account. Clinic therapists also see kids shared with their
-            organization.
+            Create child profiles in{' '}
+            <Text
+              style={{ fontWeight: '900', color: COLORS.blue, textDecorationLine: 'underline' }}
+              onPress={openDttAdmin}
+              accessibilityRole="link"
+              accessibilityLabel="Open DTT Admin in browser"
+            >
+              DTT Admin
+            </Text>
+            , then sign in here with the same account. Clinic therapists also see kids shared with
+            their organization.
           </Text>
         </View>
       ) : (
@@ -82,7 +95,15 @@ export default function ProfilesScreen() {
 
       <View style={styles.adminNote}>
         <Text style={styles.adminNoteText}>
-          Manage profiles in the <Text style={{ fontWeight: '900' }}>DTT Admin</Text> app
+          Manage profiles in{' '}
+          <Text
+            style={{ fontWeight: '900', color: COLORS.blue, textDecorationLine: 'underline' }}
+            onPress={openDttAdmin}
+            accessibilityRole="link"
+            accessibilityLabel="Open DTT Admin in browser"
+          >
+            DTT Admin
+          </Text>
         </Text>
       </View>
     </Animated.View>

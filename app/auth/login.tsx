@@ -14,7 +14,9 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { COLORS, SPACING, FONT_SIZE, BORDER_RADIUS } from '../../constants/theme';
+import { GUEST_LOCKED_CONFIG, GUEST_PRESET_NAME } from '../../constants/guestPlay';
 import { useAuthStore } from '../../stores/authStore';
+import { useGameStore } from '../../stores/gameStore';
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -43,9 +45,15 @@ export default function LoginScreen() {
     }
   };
 
+  /** One tap → guest play. Skip the intermediate guest home / auth-looking screen. */
   const handleGuest = () => {
     enterGuest();
-    router.replace('/');
+    const game = useGameStore.getState();
+    game.applyLockedConfig(GUEST_LOCKED_CONFIG);
+    game.setProfileId(null);
+    game.setActivePreset(null, GUEST_PRESET_NAME);
+    game.startGame();
+    router.replace('/game');
   };
 
   return (

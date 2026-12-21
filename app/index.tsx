@@ -9,15 +9,21 @@ import {
   ScrollView,
   Modal,
   useWindowDimensions,
+  Linking,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { COLORS, SPACING, FONT_SIZE, BORDER_RADIUS } from '../constants/theme';
+import { DTT_ADMIN_WEB_URL } from '../constants/adminLinks';
 import { useAuthStore } from '../stores/authStore';
 import { useProfileStore } from '../stores/profileStore';
 import { useGameStore, LockedAdminConfig } from '../stores/gameStore';
 import { supabase } from '../utils/supabase';
 import { CardDefinition } from '../constants/cards';
 import { GUEST_LOCKED_CONFIG, GUEST_PRESET_NAME } from '../constants/guestPlay';
+
+function openDttAdmin() {
+  void Linking.openURL(DTT_ADMIN_WEB_URL);
+}
 
 interface Preset {
   id: string;
@@ -283,7 +289,15 @@ export default function HomeScreen() {
             <Text style={[styles.emptyEmoji, tight && { fontSize: 36 }]}>👶</Text>
             <Text style={[styles.emptyTitle, compact && { fontSize: FONT_SIZE.md }]}>No Players Yet</Text>
             <Text style={styles.emptyDesc}>
-              Open the <Text style={{ fontWeight: '900', color: COLORS.blue }}>DTT Admin</Text> app
+              Open{' '}
+              <Text
+                style={{ fontWeight: '900', color: COLORS.blue, textDecorationLine: 'underline' }}
+                onPress={openDttAdmin}
+                accessibilityRole="link"
+                accessibilityLabel="Open DTT Admin in browser"
+              >
+                DTT Admin
+              </Text>{' '}
               to create child profiles and configure their presets. Clinic therapists can play as
               kids shared with their organization.
             </Text>
@@ -351,8 +365,15 @@ export default function HomeScreen() {
 
             {activePatient && !hasAnyPreset && (
               <Text style={styles.noPresetHint}>
-                No preset configured — set one up in the{' '}
-                <Text style={{ fontWeight: '900' }}>DTT Admin</Text> app
+                No preset configured — set one up in{' '}
+                <Text
+                  style={{ fontWeight: '900', color: COLORS.blue, textDecorationLine: 'underline' }}
+                  onPress={openDttAdmin}
+                  accessibilityRole="link"
+                  accessibilityLabel="Open DTT Admin in browser"
+                >
+                  DTT Admin
+                </Text>
               </Text>
             )}
           </>

@@ -300,19 +300,26 @@ export function StandardRewardOverlay({
                   <>
                     {plan.lead && (
                       <PalSquadActor
+                        key={`lead-${plan.lead}`}
                         character={plan.lead}
                         size={duoPalSize}
                         action={isGoodTry ? undefined : leadAction}
                         fixedPose={isGoodTry ? 'good_try' : undefined}
-                        celebration={!!plan.centerMilestoneBurst || isPresent}
+                        // Opaque entrance for every correct juice — remounts
+                        // must not fade pals out mid-celebration.
+                        celebration
                       />
                     )}
                     {plan.variant && !isGoodTry && (
-                      <View style={{ marginLeft: -duoOverlap }}>
+                      <View
+                        key={`buddy-${plan.variant}`}
+                        style={{ marginLeft: -duoOverlap }}
+                      >
                         <PalSquadActor
                           character={plan.variant}
                           size={duoPalSize}
                           action={buddyAction}
+                          celebration
                         />
                       </View>
                     )}
