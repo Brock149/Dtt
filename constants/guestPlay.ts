@@ -30,3 +30,7 @@ export const GUEST_LOCKED_CONFIG: LockedAdminConfig = {
 };
 
 export const GUEST_PRESET_NAME = 'Try DTT Match';
+
+/** Same marketing-pack default applied to a new signed-in player so they can track data. */
+export const MARKETING_PACK_DEFAULT_CONFIG = GUEST_LOCKED_CONFIG;
+export const MARKETING_PACK_PRESET_NAME = GUEST_PRESET_NAME;

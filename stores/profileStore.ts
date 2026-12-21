@@ -25,6 +25,14 @@ interface ProfileState {
   deleteProfile: (profileId: string) => Promise<void>;
 }
 
+async function ensureMarketingDefault(profileId: string) {
+  try {
+    await supabase.rpc('ensure_default_preset', { p_profile_id: profileId });
+  } catch {
+    // Older database without migration 028 — home still tries get_presets.
+  }
+}
+
 function cacheProfile(db: Awaited<ReturnType<typeof getDatabase>>, p: Profile) {
   return db.runAsync(
     `INSERT OR REPLACE INTO profiles (id, user_id, clinic_id, name, role, avatar_url, created_at, updated_at, synced)
@@ -65,6 +73,9 @@ export const useProfileStore = create<ProfileState>((set, get) => ({
             // Admin RPC may be missing on an old database; own kids still list.
           }
         }
+        for (const p of profiles) {
+          if (p.role === 'patient') await ensureMarketingDefault(p.id);
+        }
         try {
           const db = await getDatabase();
           for (const p of profiles) await cacheProfile(db, p);
@@ -102,6 +113,9 @@ export const useProfileStore = create<ProfileState>((set, get) => ({
       const { data, error } = await supabase.rpc('ensure_profile', { p_name: name, p_role: 'patient' });
       if (!error && data) {
         const profile = data as Profile;
+        if (profile.role === 'patient') {
+          await ensureMarketingDefault(profile.id);
+        }
         try {
           const db = await getDatabase();
           await cacheProfile(db, profile);

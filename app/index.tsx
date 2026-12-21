@@ -19,7 +19,12 @@ import { useProfileStore } from '../stores/profileStore';
 import { useGameStore, LockedAdminConfig } from '../stores/gameStore';
 import { supabase } from '../utils/supabase';
 import { CardDefinition } from '../constants/cards';
-import { GUEST_LOCKED_CONFIG, GUEST_PRESET_NAME } from '../constants/guestPlay';
+import {
+  GUEST_LOCKED_CONFIG,
+  GUEST_PRESET_NAME,
+  MARKETING_PACK_DEFAULT_CONFIG,
+  MARKETING_PACK_PRESET_NAME,
+} from '../constants/guestPlay';
 
 function openDttAdmin() {
   void Linking.openURL(DTT_ADMIN_WEB_URL);
@@ -81,6 +86,11 @@ export default function HomeScreen() {
 
   const loadPresets = async (profileId: string) => {
     try {
+      await supabase.rpc('ensure_default_preset', { p_profile_id: profileId });
+    } catch {
+      // Migration 028 may not be on the database yet.
+    }
+    try {
       const { data } = await supabase.rpc('get_presets', { p_profile_id: profileId });
       setPresets(Array.isArray(data) ? (data as Preset[]) : []);
     } catch {
@@ -122,18 +132,18 @@ export default function HomeScreen() {
       launchGuestPlay();
       return;
     }
-    if (!activeProfile || presets.length === 0) return;
+    if (!activeProfile) return;
     setLaunching(true);
     try {
       const { data: config } = await supabase.rpc('get_active_preset_config', {
         p_profile_id: activeProfile.id,
       });
-      if (!config) return;
+      const playConfig = (config as LockedAdminConfig | null) ?? MARKETING_PACK_DEFAULT_CONFIG;
 
       let customCards: CardDefinition[] = [];
-      if ((config as LockedAdminConfig).dataset_id) {
+      if (playConfig.dataset_id) {
         const { data: cardsData } = await supabase.rpc('get_dataset_cards', {
-          p_dataset_id: (config as LockedAdminConfig).dataset_id,
+          p_dataset_id: playConfig.dataset_id,
         });
         if (Array.isArray(cardsData)) {
           customCards = (
@@ -149,9 +159,12 @@ export default function HomeScreen() {
         }
       }
 
-      useGameStore.getState().applyLockedConfig(config as LockedAdminConfig, customCards);
+      useGameStore.getState().applyLockedConfig(playConfig, customCards);
       useGameStore.getState().setProfileId(activeProfile.id);
-      useGameStore.getState().setActivePreset(activePreset?.id ?? null, activePreset?.name ?? null);
+      useGameStore.getState().setActivePreset(
+        activePreset?.id ?? null,
+        activePreset?.name ?? MARKETING_PACK_PRESET_NAME,
+      );
       useGameStore.getState().startGame();
       router.push('/game');
     } catch {
@@ -345,11 +358,11 @@ export default function HomeScreen() {
                   paddingVertical: tight ? SPACING.xs + 2 : SPACING.sm,
                   paddingHorizontal: SPACING.md,
                 },
-                (!activePatient || launching || !hasAnyPreset) && styles.playBtnDisabled,
+                (!activePatient || launching) && styles.playBtnDisabled,
                 pressed && styles.pressed,
               ]}
               onPress={handlePlay}
-              disabled={!activePatient || launching || !hasAnyPreset}
+              disabled={!activePatient || launching}
             >
               {launching ? (
                 <ActivityIndicator color={COLORS.textInverse} />
@@ -363,19 +376,6 @@ export default function HomeScreen() {
               )}
             </Pressable>
 
-            {activePatient && !hasAnyPreset && (
-              <Text style={styles.noPresetHint}>
-                No preset configured — set one up in{' '}
-                <Text
-                  style={{ fontWeight: '900', color: COLORS.blue, textDecorationLine: 'underline' }}
-                  onPress={openDttAdmin}
-                  accessibilityRole="link"
-                  accessibilityLabel="Open DTT Admin in browser"
-                >
-                  DTT Admin
-                </Text>
-              </Text>
-            )}
           </>
         )}
       </Animated.View>
@@ -630,12 +630,6 @@ const styles = StyleSheet.create({
     fontSize: FONT_SIZE.lg,
     fontWeight: '900',
     color: COLORS.textInverse,
-  },
-  noPresetHint: {
-    fontSize: FONT_SIZE.xs,
-    color: COLORS.textLight,
-    textAlign: 'center',
-    fontStyle: 'italic',
   },
   // ── Empty state ───────────────────────────────────────────
   emptyState: {
