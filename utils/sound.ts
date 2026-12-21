@@ -22,7 +22,10 @@ const SOUND_FILES: Record<SoundId, ReturnType<typeof require>> = {
   pop: require('../assets/sounds/pop.wav'),
 };
 
+const PRESENT_APPLAUSE_FILE = require('../assets/sounds/present-applause.wav');
+
 let rewardSound: Audio.Sound | null = null;
+let presentApplause: Audio.Sound | null = null;
 let currentSoundId: SoundId = 'correct';
 /** Last applied rate — avoid awaiting setRateAsync on every correct (Android jank). */
 let appliedRate = 1;
@@ -125,8 +128,35 @@ export async function loadSounds(soundId: SoundId = 'correct') {
     currentSoundId = soundId;
     appliedRate = 1;
     soundBusy = false;
+    void loadPresentApplause();
   } catch {
     soundBusy = false;
+  }
+}
+
+async function loadPresentApplause() {
+  try {
+    if (presentApplause) return;
+    const { sound } = await Audio.Sound.createAsync(PRESENT_APPLAUSE_FILE, {
+      shouldPlay: false,
+      volume: 0.85,
+    });
+    presentApplause = sound;
+  } catch {
+    presentApplause = null;
+  }
+}
+
+/** Short cheer when the Party Present opens. Does not use the correct-answer ding. */
+export async function playPresentApplause() {
+  try {
+    if (!presentApplause) await loadPresentApplause();
+    const sound = presentApplause;
+    if (!sound) return;
+    await sound.setVolumeAsync(0.85);
+    await sound.replayAsync();
+  } catch {
+    // Ignore playback / unload races
   }
 }
 
@@ -172,10 +202,13 @@ export async function unloadSounds() {
   soundBusy = true;
   soundEpoch += 1;
   const sound = rewardSound;
+  const applause = presentApplause;
   rewardSound = null;
+  presentApplause = null;
   appliedRate = 1;
   releaseChain = releaseChain
     .then(() => releaseSoundSafe(sound))
+    .then(() => releaseSoundSafe(applause))
     .catch(() => undefined)
     .finally(() => {
       soundBusy = false;

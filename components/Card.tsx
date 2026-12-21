@@ -98,9 +98,9 @@ export function Card({
     >
       <Pressable
         onPress={onPress}
-        onPressIn={handlePressIn}
-        onPressOut={handlePressOut}
-        disabled={isMatched || isFaded}
+        onPressIn={onPress ? handlePressIn : undefined}
+        onPressOut={onPress ? handlePressOut : undefined}
+        disabled={!onPress || isMatched || isFaded}
         style={[styles.inner, isFaded && { opacity: 0.3 }]}
       >
         {imageUri ? (

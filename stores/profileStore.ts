@@ -43,14 +43,41 @@ export const useProfileStore = create<ProfileState>((set, get) => ({
     try {
       const { data, error } = await supabase.rpc('get_my_profiles');
       if (!error && Array.isArray(data) && data.length > 0) {
+        let profiles = data as Profile[];
+        // Until SQL 027 is pasted, still pull clinic/shared kids the same way Admin does.
+        const therapist = profiles.find((p) => p.role === 'therapist');
+        if (therapist) {
+          try {
+            const { data: clinicKids } = await supabase.rpc(
+              'get_clinic_and_handler_patients',
+              { p_handler_id: therapist.id }
+            );
+            if (Array.isArray(clinicKids)) {
+              const seen = new Set(profiles.map((p) => p.id));
+              for (const kid of clinicKids as Profile[]) {
+                if (kid?.id && !seen.has(kid.id)) {
+                  profiles = [...profiles, kid];
+                  seen.add(kid.id);
+                }
+              }
+            }
+          } catch {
+            // Admin RPC may be missing on an old database; own kids still list.
+          }
+        }
         try {
           const db = await getDatabase();
-          for (const p of data) await cacheProfile(db, p);
+          for (const p of profiles) await cacheProfile(db, p);
         } catch (dbError) {
           console.warn('Local DB cache failed:', dbError);
         }
-        set({ profiles: data });
-        if (!get().activeProfile) set({ activeProfile: data[0] });
+        set({ profiles });
+        const current = get().activeProfile;
+        const stillThere = current && profiles.some((p) => p.id === current.id);
+        if (!stillThere) {
+          const firstPatient = profiles.find((p) => p.role === 'patient') ?? profiles[0];
+          set({ activeProfile: firstPatient });
+        }
       }
     } catch {
       // Fall back to local

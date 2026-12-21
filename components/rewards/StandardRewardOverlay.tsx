@@ -19,14 +19,16 @@ import { REWARD_PALETTE } from '../../assets/rewards/palette';
 import { COLORS } from '../../constants/theme';
 import { SQUAD, type CharacterId } from '../../assets/rewards/castMeta';
 import { TIMING, type RewardPlan } from '../../utils/rewardEngine';
+import { playPresentApplause } from '../../utils/sound';
 import { useReduceMotion } from '../../utils/reduceMotion';
 import { ConfettiCannons } from './ConfettiCannons';
 import { PalSquadActor } from './PalSquadActor';
 import { PalStampReveal } from './PalStampReveal';
-import { PartyPresent, PRESENT_SKIP_AFTER_MS } from './PartyPresent';
+import { PartyPresent } from './PartyPresent';
 import { STAMP_ROW_HEIGHT } from './StampRow';
 
-export const EXCHANGE_SKIP_AFTER_MS = PRESENT_SKIP_AFTER_MS;
+/** Present no longer skips; leftover constant kept for older exchange juice. */
+export const EXCHANGE_SKIP_AFTER_MS = 800;
 
 type PresentPhase = 'match' | 'box' | 'reveal' | 'done';
 
@@ -186,21 +188,14 @@ export function StandardRewardOverlay({
 
   const handlePresentOpened = (opts: { taps: number; skipped: boolean }) => {
     onPresentOpened?.(opts);
-    if (opts.skipped) {
-      dismiss();
-      onSkip?.();
-      return;
-    }
-    setCanSkip(true);
+    void playPresentApplause();
+    // Always play the Pal + stamp. Later taps must not cancel or drop the Pal.
     setPresentPhase('reveal');
   };
 
   const handleSkip = () => {
     if (!canSkip || dismissed.current) return;
-    if (isPresent && presentPhase === 'box') {
-      handlePresentOpened({ taps: 0, skipped: true });
-      return;
-    }
+    if (isPresent) return;
     dismiss();
     onSkip?.();
   };
@@ -368,22 +363,15 @@ export function StandardRewardOverlay({
         )}
       </View>
 
-      {showPresentBox && (
-        <PartyPresent
-          onOpened={handlePresentOpened}
-          onSkipReady={() => setCanSkip(true)}
-          canSkip={canSkip}
-          onSkip={handleSkip}
-        />
-      )}
+      {showPresentBox && <PartyPresent onOpened={handlePresentOpened} />}
 
-      {/* Silent tap-to-skip during reveal — no on-screen label */}
-      {showPresentReveal && canSkip && (
+      {/* Present reveal swallows later taps so they cannot cancel the Pal fly. */}
+      {showPresentReveal && (
         <Pressable
           style={StyleSheet.absoluteFill}
-          onPress={handleSkip}
+          onPress={() => undefined}
           accessibilityRole="button"
-          accessibilityLabel="Skip party celebration"
+          accessibilityLabel="Party present reward"
         />
       )}
 

@@ -12,12 +12,15 @@ import {
   SQUAD,
   type CharacterId,
 } from '../../assets/rewards/cast';
-import { setStampSlotRect } from '../../utils/stampSlotLayout';
+import {
+  setStampSlotRect,
+  STAMP_ROW_HEIGHT,
+  STAMP_SLOT_GAP,
+  STAMP_SLOT_SIZE,
+} from '../../utils/stampSlotLayout';
 import { useReduceMotion } from '../../utils/reduceMotion';
 
-export const STAMP_ROW_HEIGHT = 46;
-export const STAMP_SLOT_SIZE = 40;
-export const STAMP_SLOT_GAP = 8;
+export { STAMP_ROW_HEIGHT, STAMP_SLOT_SIZE, STAMP_SLOT_GAP };
 
 interface StampRowProps {
   /** Pals whose silhouettes are filled this cycle. */
@@ -50,6 +53,12 @@ function Slot({
   };
 
   useEffect(() => {
+    // Overlay / rotation can leave a stale measure; keep slots fresh.
+    const t = setInterval(publishLayout, 400);
+    return () => clearInterval(t);
+  }, [id]);
+
+  useEffect(() => {
     publishLayout();
   }, [id, got]);
 
@@ -78,11 +87,13 @@ function Slot({
   }));
 
   return (
-    <Animated.View
-      ref={ref as never}
-      style={[styles.slot, { width: size, height: size }, anim]}
+    <View
+      ref={ref}
+      collapsable={false}
+      style={[styles.slot, { width: size, height: size }]}
       onLayout={publishLayout}
     >
+      <Animated.View style={[{ width: size, height: size }, anim]}>
       {got ? (
         <Image source={source} style={{ width: size, height: size }} resizeMode="contain" />
       ) : (
@@ -98,7 +109,8 @@ function Slot({
         pointerEvents="none"
         style={[styles.spark, sparkStyle, { width: size * 1.35, height: size * 1.35 }]}
       />
-    </Animated.View>
+      </Animated.View>
+    </View>
   );
 }
 

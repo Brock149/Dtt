@@ -1,0 +1,11 @@
+present-applause.wav
+
+Crowd cheering and clapping used when a Party Present opens.
+
+Source recording: "cheering and clapping crowd 2" by AlaskaRobotics
+https://freesound.org/people/AlaskaRobotics/sounds/221567/
+License: Creative Commons 0 (CC0 1.0) — public domain.
+
+This copy is the trimmed CC0 file published as sounds/crowd-cheer.wav in
+https://github.com/TZamaranth/claude-tada (same CC0 dedication).
+Not a TikTok or other ripped social clip.

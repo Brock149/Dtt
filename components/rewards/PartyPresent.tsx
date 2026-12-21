@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   useAnimatedStyle,
@@ -11,30 +11,20 @@ import Animated, {
 import * as Haptics from 'expo-haptics';
 import { useReduceMotion } from '../../utils/reduceMotion';
 
-/** Silent skip ready after this (no on-screen “Tap to continue” label). */
-export const PRESENT_SKIP_AFTER_MS = 800;
+/** Research (Dec 2026): one tap anywhere opens the present. No skip. */
+export const PRESENT_OPEN_TAPS = 1;
 
 interface PartyPresentProps {
-  /** Called after 2 taps open the present (or skip). */
+  /** Called after one tap anywhere opens the present. */
   onOpened: (opts: { taps: number; skipped: boolean }) => void;
-  onSkipReady?: () => void;
-  /** Therapist skip once ready — silent full-screen tap, no text. */
-  canSkip?: boolean;
-  onSkip?: () => void;
 }
 
 /**
- * Always-a-prize Party Present — 2 taps (shake → open). No rarity / near-miss.
- * Tap 2 hands off immediately (no shrink-to-nothing hitch before reveal).
+ * Always-a-prize Party Present — wiggles on its own, then one tap anywhere
+ * opens it. Later taps do nothing. No skip.
  */
-export function PartyPresent({
-  onOpened,
-  onSkipReady,
-  canSkip = false,
-  onSkip,
-}: PartyPresentProps) {
+export function PartyPresent({ onOpened }: PartyPresentProps) {
   const reduceMotion = useReduceMotion();
-  const [taps, setTaps] = useState(0);
   const opened = useRef(false);
   const scale = useSharedValue(0.4);
   const rot = useSharedValue(0);
@@ -52,46 +42,27 @@ export function PartyPresent({
         -1,
         false
       );
+      rot.value = withRepeat(
+        withSequence(
+          withTiming(-7, { duration: 280 }),
+          withTiming(7, { duration: 280 }),
+          withTiming(-5, { duration: 240 }),
+          withTiming(5, { duration: 240 }),
+          withTiming(0, { duration: 220 })
+        ),
+        -1,
+        false
+      );
     }
-    const t = setTimeout(() => onSkipReady?.(), PRESENT_SKIP_AFTER_MS);
-    return () => clearTimeout(t);
   }, [reduceMotion]);
-
-  const finish = (skipped: boolean, tapCount: number) => {
-    if (opened.current) return;
-    opened.current = true;
-    onOpened({ taps: tapCount, skipped });
-  };
 
   const handleTap = () => {
     if (opened.current) return;
-    const next = taps + 1;
-    setTaps(next);
-    void Haptics.impactAsync(
-      next >= 2
-        ? Haptics.ImpactFeedbackStyle.Medium
-        : Haptics.ImpactFeedbackStyle.Light
-    );
-    if (next === 1) {
-      if (!reduceMotion) {
-        rot.value = withSequence(
-          withTiming(-10, { duration: 90 }),
-          withTiming(10, { duration: 90 }),
-          withTiming(-8, { duration: 80 }),
-          withTiming(8, { duration: 80 }),
-          withTiming(0, { duration: 80 })
-        );
-        scale.value = withSequence(
-          withSpring(1.08, { damping: 6, stiffness: 160 }),
-          withSpring(1, { damping: 10, stiffness: 140 })
-        );
-      }
-      return;
-    }
-    // Tap 2 — seamless handoff into reveal.
+    opened.current = true;
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     scale.value = withSpring(1.12, { damping: 9, stiffness: 160 });
     fade.value = withTiming(0, { duration: reduceMotion ? 80 : 140 });
-    finish(false, next);
+    onOpened({ taps: PRESENT_OPEN_TAPS, skipped: false });
   };
 
   const boxStyle = useAnimatedStyle(() => ({
@@ -105,35 +76,21 @@ export function PartyPresent({
   }));
 
   return (
-    <View style={styles.wrap} pointerEvents="box-none">
-      {/* Silent skip layer — no text eating space */}
-      {canSkip && onSkip && (
-        <Pressable
-          style={StyleSheet.absoluteFill}
-          onPress={() => {
-            finish(true, taps);
-            onSkip();
-          }}
-          accessibilityRole="button"
-          accessibilityLabel="Skip party present"
-        />
-      )}
+    <Pressable
+      style={styles.wrap}
+      onPress={handleTap}
+      accessibilityRole="button"
+      accessibilityLabel="Open party present"
+    >
       <Animated.View style={[styles.glow, glowStyle]} pointerEvents="none" />
-      <Pressable
-        onPress={handleTap}
-        accessibilityRole="button"
-        accessibilityLabel="Open party present"
-        style={styles.hit}
-      >
+      <View style={styles.hit} pointerEvents="none">
         <Animated.View style={[styles.box, boxStyle]}>
           <Text style={styles.bow}>🎀</Text>
           <Text style={styles.gift}>🎁</Text>
-          <Text style={styles.hint}>
-            {taps === 0 ? 'Tap!' : taps === 1 ? 'Again!' : '…'}
-          </Text>
+          <Text style={styles.hint}>Tap!</Text>
         </Animated.View>
-      </Pressable>
-    </View>
+      </View>
+    </Pressable>
   );
 }
 

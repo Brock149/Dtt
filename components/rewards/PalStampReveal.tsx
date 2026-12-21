@@ -11,7 +11,10 @@ import Animated, {
 } from 'react-native-reanimated';
 import { JUMP_JOY_BODY_SCALE_MAX, JUMP_JOY_DRAW_SCALE, jumpJoyBodyScale, type CharacterId } from '../../assets/rewards/cast';
 import { SQUAD } from '../../assets/rewards/castMeta';
-import { getStampSlotCenter } from '../../utils/stampSlotLayout';
+import {
+  fallbackStampSlotCenter,
+  getStampSlotCenter,
+} from '../../utils/stampSlotLayout';
 import { ConfettiCannons } from './ConfettiCannons';
 import { PalSquadActor } from './PalSquadActor';
 import { STAMP_ROW_HEIGHT, STAMP_SLOT_SIZE } from './StampRow';
@@ -107,10 +110,9 @@ export function PalStampReveal({
     const runFly = (originX: number, originY: number) => {
       if (cancelled) return;
       const slot = getStampSlotCenter(character);
-      const idx = Math.max(0, SQUAD.indexOf(character));
-      const fallbackX = width * ((idx + 0.5) / SQUAD.length);
-      const targetX = slot?.x ?? fallbackX;
-      const targetY = slot?.y ?? height - STAMP_ROW_HEIGHT / 2;
+      const fallback = fallbackStampSlotCenter(character, width, height);
+      const targetX = slot?.x ?? fallback.x;
+      const targetY = slot?.y ?? fallback.y;
       const dx = targetX - originX;
       const dy = targetY - originY;
 

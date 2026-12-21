@@ -396,13 +396,13 @@ export default function GameScreen() {
     (opts: { taps: number; skipped: boolean }) => {
       const stamp = pendingStamp;
       if (stamp) {
-        logPresentOpen({ stampId: stamp, taps: opts.taps, skipped: opts.skipped });
-      }
-      if (opts.skipped) {
-        markRowComplete(false);
+        logPresentOpen({ stampId: stamp, taps: opts.taps, skipped: false });
+        // Persist immediately so a later tap cannot drop the Pal. The silhouette
+        // still fills when the Pal lands, so the fly-and-stamp animation plays.
+        void savePalStamps(profileId, mergeStamp(unlockedStamps, stamp));
       }
     },
-    [pendingStamp, logPresentOpen, markRowComplete]
+    [pendingStamp, logPresentOpen, profileId, unlockedStamps]
   );
 
   /** Fill silhouette when the revealed Pal lands in its slot. */
@@ -822,11 +822,6 @@ export default function GameScreen() {
                   isMatched={matchedIds.includes(card.definition.id)}
                   isFaded={fadedCardIds.includes(card.definition.id)}
                   isHighlighted={snapCardId === card.definition.id}
-                  onPress={() => {
-                    if (matchedIds.includes(card.definition.id)) return;
-                    if (fadedCardIds.includes(card.definition.id)) return;
-                    onSelectTarget(card.definition.id);
-                  }}
                 />
               </View>
             ))}

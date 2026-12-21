@@ -54,7 +54,8 @@ export default function ProfilesScreen() {
           <Text style={styles.emptyDesc}>
             Create child profiles in the{' '}
             <Text style={{ fontWeight: '900', color: COLORS.blue }}>DTT Admin</Text> app, then sign
-            in here with the same account.
+            in here with the same account. Clinic therapists also see kids shared with their
+            organization.
           </Text>
         </View>
       ) : (

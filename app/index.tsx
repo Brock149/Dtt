@@ -284,7 +284,8 @@ export default function HomeScreen() {
             <Text style={[styles.emptyTitle, compact && { fontSize: FONT_SIZE.md }]}>No Players Yet</Text>
             <Text style={styles.emptyDesc}>
               Open the <Text style={{ fontWeight: '900', color: COLORS.blue }}>DTT Admin</Text> app
-              to create child profiles and configure their presets.
+              to create child profiles and configure their presets. Clinic therapists can play as
+              kids shared with their organization.
             </Text>
           </View>
         ) : (
