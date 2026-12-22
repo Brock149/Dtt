@@ -48,11 +48,10 @@ const androidImgProps =
     ? ({ resizeMethod: 'scale' as const, fadeDuration: 0 } as const)
     : null;
 
-const AnimatedImage = Animated.createAnimatedComponent(Image);
-
 /**
- * One mounted frame. Opacity is driven on the UI thread so the 18 fps loop
- * does not wait on a React setState for every picture.
+ * One mounted frame. The Image stays full-size so Android keeps the decoded
+ * bitmap. Hidden frames are clipped to a 2px sliver instead of drawn at low
+ * opacity, which used to leave a ghost of the starting face over the jump.
  */
 const FrameLayer = React.memo(function FrameLayer({
   src,
@@ -70,39 +69,36 @@ const FrameLayer = React.memo(function FrameLayer({
   reduceMotion: boolean;
 }) {
   const style = useAnimatedStyle(() => {
-    if (reduceMotion || count < 2) {
-      return { opacity: index === 0 ? 1 : 0 };
-    }
-    // Keep every bank Image slightly visible so Android does not free the
-    // decoded bitmap while opacity is 0. Under long-session memory pressure,
-    // opacity-0 frames were recycled and came back blank for hundreds of ms
-    // (celebration Pals vanishing mid-jump). Warm opacity stays below notice.
     const safeCount = Math.max(1, count);
     const raw = Math.floor(progress.value);
-    const current = Number.isFinite(raw) ? ((raw % safeCount) + safeCount) % safeCount : 0;
-    const next = (current + 1) % safeCount;
-    if (index === current) return { opacity: 1 };
-    if (index === next || index === 0) return { opacity: 0.02 };
-    return { opacity: 0.01 };
-  }, [count, index, reduceMotion]);
+    const current =
+      reduceMotion || count < 2
+        ? 0
+        : Number.isFinite(raw)
+          ? ((raw % safeCount) + safeCount) % safeCount
+          : 0;
+    if (index === current) {
+      return { opacity: 1, width: drawSize, height: drawSize };
+    }
+    // 2px clip keeps the native view drawing without stacking a faint pal.
+    return { opacity: 1, width: 2, height: 2 };
+  }, [count, drawSize, index, reduceMotion]);
 
   return (
-    <AnimatedImage
-      source={src}
+    <Animated.View
       collapsable={false}
-      style={[
-        styles.buf,
-        {
-          width: drawSize,
-          height: drawSize,
-        },
-        style,
-      ]}
-      resizeMode="contain"
-      {...androidImgProps}
-      accessibilityElementsHidden={index !== 0}
-      importantForAccessibility={index === 0 ? 'yes' : 'no-hide-descendants'}
-    />
+      pointerEvents="none"
+      style={[styles.buf, styles.clip, style]}
+    >
+      <Image
+        source={src}
+        style={{ width: drawSize, height: drawSize }}
+        resizeMode="contain"
+        {...androidImgProps}
+        accessibilityElementsHidden={index !== 0}
+        importantForAccessibility={index === 0 ? 'yes' : 'no-hide-descendants'}
+      />
+    </Animated.View>
   );
 });
 
@@ -319,6 +315,9 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 0,
     top: 0,
+  },
+  clip: {
+    overflow: 'hidden',
   },
   shadow: {
     position: 'absolute',

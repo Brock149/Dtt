@@ -45,6 +45,18 @@ https://lottiefiles.com/page/license
 
 **Removed (build 15):** `fx/fireworks.json` (“Designer boy” desk/laptop scene), `fx/stars-success.json` / `streak-stars.json` (payment-check stock), duplicate `celebration.json`.
 
+## Party Present art and sounds
+
+| Path | Notes |
+|---|---|
+| `present/gift-closed.png`, `gift-lid.png`, `gift-body.png` | Original Party Present art for the shake and lid pop. |
+| `../sounds/present-yay.wav` | Kid group cheer. Freesound 627212 by golovlev.sound, CC0. |
+| `../sounds/present-shake.wav` | Mixkit “Rattle toy shaking” (2821), Mixkit SFX Free License. |
+| `../sounds/present-pop.wav` | Mixkit “Video game treasure” (2043), Mixkit SFX Free License. |
+| `../sounds/finale-party.wav` | gilzoide `happy_theme.ogg`, OpenGameArt, CC0. Trimmed to 3.4s. |
+
+Present applause (`present-applause.wav`) is no longer played.
+
 ## Code-drawn (original)
 
 | Asset | Notes |

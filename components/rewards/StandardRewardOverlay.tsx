@@ -19,12 +19,12 @@ import { REWARD_PALETTE } from '../../assets/rewards/palette';
 import { COLORS } from '../../constants/theme';
 import { SQUAD, type CharacterId } from '../../assets/rewards/castMeta';
 import { TIMING, type RewardPlan } from '../../utils/rewardEngine';
-import { playPresentApplause } from '../../utils/sound';
+import { playPresentYay } from '../../utils/sound';
 import { useReduceMotion } from '../../utils/reduceMotion';
 import { ConfettiCannons } from './ConfettiCannons';
 import { PalSquadActor } from './PalSquadActor';
 import { PalStampReveal } from './PalStampReveal';
-import { PartyPresent } from './PartyPresent';
+import { PartyPresent, PRESENT_POP_MS } from './PartyPresent';
 import { STAMP_ROW_HEIGHT } from './StampRow';
 
 /** Present no longer skips; leftover constant kept for older exchange juice. */
@@ -102,12 +102,13 @@ export function StandardRewardOverlay({
   const [presentPhase, setPresentPhase] = useState<PresentPhase>(
     plan.showPresent ? 'match' : 'match'
   );
+  const [holdPresent, setHoldPresent] = useState(false);
   const dismissed = useRef(false);
   const isExchange = plan.tokenExchange === true;
   const isGoodTry = plan.outcome === 'prompted_or_after_error_correct';
   const isPresent = plan.showPresent === true;
   const showMatchJuice = !isPresent || presentPhase === 'match';
-  const showPresentBox = isPresent && presentPhase === 'box';
+  const showPresentBox = isPresent && (presentPhase === 'box' || holdPresent);
   const showPresentReveal = isPresent && presentPhase === 'reveal';
 
   const dismiss = () => {
@@ -120,6 +121,7 @@ export function StandardRewardOverlay({
     dismissed.current = false;
     setCanSkip(false);
     setPresentPhase(plan.showPresent ? 'match' : 'match');
+    setHoldPresent(false);
 
     const intensity =
       plan.outcome === 'incorrect'
@@ -188,9 +190,13 @@ export function StandardRewardOverlay({
 
   const handlePresentOpened = (opts: { taps: number; skipped: boolean }) => {
     onPresentOpened?.(opts);
-    void playPresentApplause();
-    // Always play the Pal + stamp. Later taps must not cancel or drop the Pal.
-    setPresentPhase('reveal');
+    setHoldPresent(true);
+    // Let the lid fly before the Pal jumps out of the open box.
+    setTimeout(() => {
+      setPresentPhase('reveal');
+      void playPresentYay();
+    }, reduceMotion ? 80 : 200);
+    setTimeout(() => setHoldPresent(false), PRESENT_POP_MS + 280);
   };
 
   const handleSkip = () => {
@@ -354,23 +360,24 @@ export function StandardRewardOverlay({
           </View>
         )}
 
-        {showPresentReveal && stampAward && (
-          <View
-            style={[styles.revealWrap, hideStampReveal && styles.hiddenReveal]}
-            pointerEvents={hideStampReveal ? 'none' : 'auto'}
-          >
-            <PalStampReveal
-              character={stampAward}
-              rowComplete={stampRowComplete}
-              playSquadOnComplete={playSquadOnComplete}
-              onLanded={() => onStampLanded?.(stampAward)}
-              onDone={onStampRevealDone ?? dismiss}
-            />
-          </View>
-        )}
       </View>
 
       {showPresentBox && <PartyPresent onOpened={handlePresentOpened} />}
+
+      {showPresentReveal && stampAward && (
+        <View
+          style={[styles.revealWrap, hideStampReveal && styles.hiddenReveal]}
+          pointerEvents={hideStampReveal ? 'none' : 'auto'}
+        >
+          <PalStampReveal
+            character={stampAward}
+            rowComplete={stampRowComplete}
+            playSquadOnComplete={playSquadOnComplete}
+            onLanded={() => onStampLanded?.(stampAward)}
+            onDone={onStampRevealDone ?? dismiss}
+          />
+        </View>
+      )}
 
       {/* Present reveal swallows later taps so they cannot cancel the Pal fly. */}
       {showPresentReveal && (
@@ -406,6 +413,8 @@ const styles = StyleSheet.create({
   },
   revealWrap: {
     ...StyleSheet.absoluteFillObject,
+    zIndex: 20,
+    elevation: 20,
   },
   hiddenReveal: {
     opacity: 0,

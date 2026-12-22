@@ -123,6 +123,7 @@ describe('planReward Party Arcade', () => {
     expect(plan.characterScale).toBeGreaterThan(0.2);
     expect(plan.lead).toBe('zoom');
     expect(plan.variant).toBeNull();
+    expect(plan.durationMs).toBe(1400);
   });
 
   it('incorrect is neutral', () => {
@@ -164,7 +165,7 @@ describe('planReward Party Arcade', () => {
     // Present is a bonus after normal juice — not a squad replacement.
     expect(full.showSquad).toBe(false);
     expect(full.centerMilestoneBurst).toBe(false);
-    expect(full.durationMs).toBe(2000);
+    expect(full.durationMs).toBe(1400);
     expect(full.pitchSemitones).toBe(0);
     expect(full.showFireworks).toBe(false);
   });

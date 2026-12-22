@@ -1,0 +1,10 @@
+present-yay.wav
+
+Kid group cheer used when the Party Present prize appears.
+
+Source: "walla, int, children, group, cheering, positive.wav" by golovlev.sound
+https://freesound.org/people/golovlev.sound/sounds/627212/
+License: Creative Commons 0 (CC0 1.0) — public domain.
+The author states all of their Freesound uploads are public domain.
+
+This copy is a short trim of that CC0 recording. Not ripped from a game.

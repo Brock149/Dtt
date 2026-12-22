@@ -32,7 +32,7 @@ import { FX_LOTTIE } from '../assets/rewards/cast';
 import { rewardConfig } from '../assets/rewards/config';
 import { JUMP_JOY_BODY_SCALE_MAX, JUMP_JOY_DRAW_SCALE, SQUAD, type CharacterId } from '../assets/rewards/castMeta';
 import { useReduceMotion } from '../utils/reduceMotion';
-import { loadSounds, unloadSounds, SoundId } from '../utils/sound';
+import { loadSounds, playFinaleParty, unloadSounds, SoundId } from '../utils/sound';
 import { prefetchRewardAssets } from '../utils/prefetchRewards';
 import { playRewardFeedback } from '../utils/rewards';
 import { classifyOutcome, type RewardPlan } from '../utils/rewardEngine';
@@ -296,6 +296,7 @@ export default function GameScreen() {
       setSlamStampId(null);
     });
     void playRewardFeedback(finale);
+    void playFinaleParty();
     requestAnimationFrame(() => {
       setFinaleFxReady(true);
       requestAnimationFrame(() => {

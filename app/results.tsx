@@ -8,6 +8,7 @@ import { GUEST_LOCKED_CONFIG, GUEST_PRESET_NAME } from '../constants/guestPlay';
 import { StandardRewardOverlay } from '../components/rewards/StandardRewardOverlay';
 import { JumpJoyWarmup } from '../components/rewards/JumpJoyWarmup';
 import { playRewardFeedback } from '../utils/rewards';
+import { playFinaleParty } from '../utils/sound';
 import { makeSessionFinalePlan } from '../utils/rewardFinale';
 
 function getStars(correctFirstTry: number, total: number): number {
@@ -42,6 +43,7 @@ export default function ResultsScreen() {
   useEffect(() => {
     if (sessionFinalePlayed) return;
     void playRewardFeedback(finalePlan);
+    void playFinaleParty();
   }, [finalePlan, sessionFinalePlayed]);
 
   const handlePlayAgain = () => {

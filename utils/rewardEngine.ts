@@ -30,16 +30,19 @@ export const TOKEN_CAPACITY = PARTY_METER_CAPACITY;
 
 export const VOCAL_LINES = WORD_POOL;
 
+/** One clock for every correct-answer celebration. Measured short bursts were already readable. */
+export const CORRECT_CELEBRATE_MS = 1400;
+
 export const TIMING = {
-  /** ~1.4× original holds — readable, snappier than build 23. */
-  independentMin: 1400,
-  independentTypical: 2000,
-  independentCap: 2200,
+  /** Same length for first-try, streak, and after-a-miss corrects. */
+  independentMin: CORRECT_CELEBRATE_MS,
+  independentTypical: CORRECT_CELEBRATE_MS,
+  independentCap: CORRECT_CELEBRATE_MS,
   /** Center-only streak milestone burst (FT-7). */
-  milestoneBurstMs: 1400,
-  promptedMin: 1000,
-  promptedTypical: 1300,
-  promptedCap: 1500,
+  milestoneBurstMs: CORRECT_CELEBRATE_MS,
+  promptedMin: CORRECT_CELEBRATE_MS,
+  promptedTypical: CORRECT_CELEBRATE_MS,
+  promptedCap: CORRECT_CELEBRATE_MS,
   incorrectMin: 560,
   incorrectTypical: 700,
   incorrectCap: 850,
@@ -50,7 +53,7 @@ export const TIMING = {
    * When meter fills: play this normal first-try celebrate first,
    * then Party Present as the exchange bonus (not a replacement).
    */
-  presentMatchFirstMs: 2000,
+  presentMatchFirstMs: CORRECT_CELEBRATE_MS,
   /** Big single-Pal reveal hold + bounce into stamp slot. */
   presentCelebrateMs: 2800,
   /** Full Pal stamp row — readable “Squad complete!” after the slam. */

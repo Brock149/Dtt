@@ -1,0 +1,8 @@
+finale-party.wav
+
+Dance-party sting used when all five Pal stamp silhouettes fill.
+
+Source: "happy_theme.ogg" by gilzoide, from "Party and Gameover loop"
+https://opengameart.org/content/party-and-gameover-loop
+License: CC0 1.0 — public domain.
+This copy is the first 3.4 seconds, matching the finale hold.

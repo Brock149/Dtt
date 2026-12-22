@@ -60,7 +60,7 @@ export function PalStampReveal({
   const rootRef = useRef<RNView | null>(null);
   const [frozen, setFrozen] = useState(false);
 
-  const opacity = useSharedValue(0);
+  const opacity = useSharedValue(1);
   const scale = useSharedValue(0.35);
   const translateX = useSharedValue(0);
   const translateY = useSharedValue(-height * 0.04);
@@ -116,7 +116,7 @@ export function PalStampReveal({
       const dx = targetX - originX;
       const dy = targetY - originY;
 
-      opacity.value = withTiming(1, { duration: appearMs });
+      opacity.value = 1;
       // Entrance only — do NOT overwrite with a delayed landScale (that froze scale ~0.35).
       scale.value = withSequence(
         withSpring(reduceMotion ? 1 : 1.16, { damping: 7, stiffness: 130 }),

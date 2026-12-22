@@ -1,0 +1,4 @@
+gift-closed.png, gift-lid.png, gift-body.png
+
+Original Party Present art drawn for DTT Match. Not copied from a game.
+Used for the shake and lid-pop open.

@@ -22,10 +22,16 @@ const SOUND_FILES: Record<SoundId, ReturnType<typeof require>> = {
   pop: require('../assets/sounds/pop.wav'),
 };
 
-const PRESENT_APPLAUSE_FILE = require('../assets/sounds/present-applause.wav');
+const PRESENT_YAY_FILE = require('../assets/sounds/present-yay.wav');
+const PRESENT_SHAKE_FILE = require('../assets/sounds/present-shake.wav');
+const PRESENT_POP_FILE = require('../assets/sounds/present-pop.wav');
+const FINALE_PARTY_FILE = require('../assets/sounds/finale-party.wav');
 
 let rewardSound: Audio.Sound | null = null;
-let presentApplause: Audio.Sound | null = null;
+let presentYay: Audio.Sound | null = null;
+let presentShake: Audio.Sound | null = null;
+let presentPop: Audio.Sound | null = null;
+let finaleParty: Audio.Sound | null = null;
 let currentSoundId: SoundId = 'correct';
 /** Last applied rate — avoid awaiting setRateAsync on every correct (Android jank). */
 let appliedRate = 1;
@@ -97,7 +103,10 @@ export async function loadSounds(soundId: SoundId = 'correct') {
       shouldDuckAndroid: true,
     });
 
-    if (rewardSound && currentSoundId === soundId) return;
+    if (rewardSound && currentSoundId === soundId) {
+      void loadRewardExtras();
+      return;
+    }
     soundBusy = true;
     const epoch = ++soundEpoch;
     const prev = rewardSound;
@@ -128,36 +137,74 @@ export async function loadSounds(soundId: SoundId = 'correct') {
     currentSoundId = soundId;
     appliedRate = 1;
     soundBusy = false;
-    void loadPresentApplause();
+    void loadRewardExtras();
   } catch {
     soundBusy = false;
   }
 }
 
-async function loadPresentApplause() {
+async function loadClip(
+  current: Audio.Sound | null,
+  file: ReturnType<typeof require>,
+  volume: number
+): Promise<Audio.Sound | null> {
+  if (current) return current;
   try {
-    if (presentApplause) return;
-    const { sound } = await Audio.Sound.createAsync(PRESENT_APPLAUSE_FILE, {
+    const { sound } = await Audio.Sound.createAsync(file, {
       shouldPlay: false,
-      volume: 0.85,
+      volume,
     });
-    presentApplause = sound;
+    return sound;
   } catch {
-    presentApplause = null;
+    return null;
   }
 }
 
-/** Short cheer when the Party Present opens. Does not use the correct-answer ding. */
-export async function playPresentApplause() {
+async function loadRewardExtras() {
+  presentYay = await loadClip(presentYay, PRESENT_YAY_FILE, 0.95);
+  presentShake = await loadClip(presentShake, PRESENT_SHAKE_FILE, 0.9);
+  presentPop = await loadClip(presentPop, PRESENT_POP_FILE, 1);
+  finaleParty = await loadClip(finaleParty, FINALE_PARTY_FILE, 0.9);
+}
+
+async function playClip(
+  get: () => Audio.Sound | null,
+  set: (sound: Audio.Sound | null) => void,
+  file: ReturnType<typeof require>,
+  volume: number
+) {
   try {
-    if (!presentApplause) await loadPresentApplause();
-    const sound = presentApplause;
+    let sound = get();
+    if (!sound) {
+      sound = await loadClip(null, file, volume);
+      set(sound);
+    }
     if (!sound) return;
-    await sound.setVolumeAsync(0.85);
+    await sound.setVolumeAsync(volume);
     await sound.replayAsync();
   } catch {
     // Ignore playback / unload races
   }
+}
+
+/** Kid-group cheer when the Party Present prize appears. */
+export async function playPresentYay() {
+  await playClip(() => presentYay, (sound) => { presentYay = sound; }, PRESENT_YAY_FILE, 0.95);
+}
+
+/** Rattle while the closed present shakes. */
+export async function playPresentShake() {
+  await playClip(() => presentShake, (sound) => { presentShake = sound; }, PRESENT_SHAKE_FILE, 0.9);
+}
+
+/** Lid pop / burst when the present opens. */
+export async function playPresentPop() {
+  await playClip(() => presentPop, (sound) => { presentPop = sound; }, PRESENT_POP_FILE, 1);
+}
+
+/** Dance-party sting for the all-5 stamp finale. */
+export async function playFinaleParty() {
+  await playClip(() => finaleParty, (sound) => { finaleParty = sound; }, FINALE_PARTY_FILE, 0.9);
 }
 
 export interface PlaySoundOpts {
@@ -202,13 +249,22 @@ export async function unloadSounds() {
   soundBusy = true;
   soundEpoch += 1;
   const sound = rewardSound;
-  const applause = presentApplause;
+  const yay = presentYay;
+  const shake = presentShake;
+  const pop = presentPop;
+  const party = finaleParty;
   rewardSound = null;
-  presentApplause = null;
+  presentYay = null;
+  presentShake = null;
+  presentPop = null;
+  finaleParty = null;
   appliedRate = 1;
   releaseChain = releaseChain
     .then(() => releaseSoundSafe(sound))
-    .then(() => releaseSoundSafe(applause))
+    .then(() => releaseSoundSafe(yay))
+    .then(() => releaseSoundSafe(shake))
+    .then(() => releaseSoundSafe(pop))
+    .then(() => releaseSoundSafe(party))
     .catch(() => undefined)
     .finally(() => {
       soundBusy = false;
