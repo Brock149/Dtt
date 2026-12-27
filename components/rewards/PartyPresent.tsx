@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
-import LottieView from 'lottie-react-native';
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -10,7 +9,6 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
-import { CHARACTER_LOTTIE } from '../../assets/rewards/cast';
 import { playPresentPop, playPresentShake } from '../../utils/sound';
 import { useReduceMotion } from '../../utils/reduceMotion';
 
@@ -25,6 +23,9 @@ const GIFT_LID = require('../../assets/rewards/present/gift-lid.png');
 export const PRESENT_SHAKE_MS = 900;
 export const PRESENT_POP_MS = 420;
 
+/** On-screen present is about 40% of the old size (shrunk by about 60%). */
+const PRESENT_SCALE = 0.4;
+
 interface PartyPresentProps {
   /** Called after the shake and lid pop finish. */
   onOpened: (opts: { taps: number; skipped: boolean }) => void;
@@ -38,7 +39,6 @@ export function PartyPresent({ onOpened }: PartyPresentProps) {
   const reduceMotion = useReduceMotion();
   const opened = useRef(false);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
-  const [burst, setBurst] = useState(false);
   const [tapped, setTapped] = useState(false);
   const scale = useSharedValue(0.4);
   const rot = useSharedValue(0);
@@ -92,12 +92,12 @@ export function PartyPresent({ onOpened }: PartyPresentProps) {
     const popMs = reduceMotion ? 160 : PRESENT_POP_MS;
     shakeX.value = withRepeat(
       withSequence(
-        withTiming(-44, { duration: 48 }),
-        withTiming(44, { duration: 48 }),
-        withTiming(-36, { duration: 46 }),
-        withTiming(36, { duration: 46 }),
-        withTiming(-22, { duration: 42 }),
-        withTiming(22, { duration: 42 }),
+        withTiming(-44 * PRESENT_SCALE, { duration: 48 }),
+        withTiming(44 * PRESENT_SCALE, { duration: 48 }),
+        withTiming(-36 * PRESENT_SCALE, { duration: 46 }),
+        withTiming(36 * PRESENT_SCALE, { duration: 46 }),
+        withTiming(-22 * PRESENT_SCALE, { duration: 42 }),
+        withTiming(22 * PRESENT_SCALE, { duration: 42 }),
         withTiming(0, { duration: 40 })
       ),
       Math.max(1, Math.round(shakeMs / 312)),
@@ -113,10 +113,11 @@ export function PartyPresent({ onOpened }: PartyPresentProps) {
       setTimeout(() => {
         void playPresentPop();
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        setBurst(true);
         closedOpacity.value = 0;
         openOpacity.value = 1;
-        lidY.value = withTiming(reduceMotion ? -48 : -190, { duration: popMs });
+        lidY.value = withTiming(reduceMotion ? -48 * PRESENT_SCALE : -190 * PRESENT_SCALE, {
+          duration: popMs,
+        });
         lidRot.value = withTiming(reduceMotion ? -10 : -36, { duration: popMs });
         lidOpacity.value = withTiming(0, { duration: popMs });
         bodyScale.value = withSequence(
@@ -187,14 +188,6 @@ export function PartyPresent({ onOpened }: PartyPresentProps) {
               <Image source={GIFT_LID} style={styles.gift} resizeMode="contain" />
             </Animated.View>
           </Animated.View>
-          {burst && !reduceMotion && (
-            <LottieView
-              source={CHARACTER_LOTTIE.party_popper}
-              autoPlay
-              loop={false}
-              style={styles.burst}
-            />
-          )}
           {!tapped && <Text style={styles.hint}>Tap!</Text>}
         </Animated.View>
       </View>
@@ -213,9 +206,9 @@ const styles = StyleSheet.create({
   },
   glow: {
     position: 'absolute',
-    width: 340,
-    height: 340,
-    borderRadius: 170,
+    width: 340 * PRESENT_SCALE,
+    height: 340 * PRESENT_SCALE,
+    borderRadius: 170 * PRESENT_SCALE,
     backgroundColor: '#FFE66D',
   },
   hit: {
@@ -224,8 +217,8 @@ const styles = StyleSheet.create({
     zIndex: 2,
   },
   box: {
-    width: 300,
-    height: 340,
+    width: 300 * PRESENT_SCALE,
+    height: 340 * PRESENT_SCALE,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -235,18 +228,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   gift: {
-    width: 280,
-    height: 300,
-  },
-  burst: {
-    position: 'absolute',
-    width: 280,
-    height: 280,
-    top: 10,
+    width: 280 * PRESENT_SCALE,
+    height: 300 * PRESENT_SCALE,
   },
   hint: {
     position: 'absolute',
-    bottom: 8,
+    bottom: 8 * PRESENT_SCALE,
     fontWeight: '900',
     color: '#1B4332',
     fontSize: 22,
