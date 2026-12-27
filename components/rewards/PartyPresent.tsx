@@ -25,6 +25,13 @@ export const PRESENT_POP_MS = 420;
 
 /** On-screen present is about 40% of the old size (shrunk by about 60%). */
 const PRESENT_SCALE = 0.4;
+const GLOW_SIZE = 340 * PRESENT_SCALE;
+const GIFT_WIDTH = 280 * PRESENT_SCALE;
+const GIFT_HEIGHT = 300 * PRESENT_SCALE;
+/** The drawn gift sits slightly below the middle of its 720x780 image. */
+const ART_SCALE = Math.min(GIFT_WIDTH / 720, GIFT_HEIGHT / 780);
+const ART_OFFSET_Y = ((133 + 691) / 2 - 780 / 2) * ART_SCALE;
+const ART_HALF_HEIGHT = ((691 - 133) / 2) * ART_SCALE;
 
 interface PartyPresentProps {
   /** Called after the shake and lid pop finish. */
@@ -137,10 +144,13 @@ export function PartyPresent({ onOpened }: PartyPresentProps) {
     );
   };
 
+  const stageStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: shakeX.value }],
+  }));
+
   const boxStyle = useAnimatedStyle(() => ({
     opacity: boxFade.value,
     transform: [
-      { translateX: shakeX.value },
       { scale: scale.value },
       { rotate: `${rot.value}deg` },
     ],
@@ -174,23 +184,25 @@ export function PartyPresent({ onOpened }: PartyPresentProps) {
       accessibilityRole="button"
       accessibilityLabel="Open party present"
     >
-      <Animated.View style={[styles.glow, glowStyle]} pointerEvents="none" />
-      <View style={styles.hit} pointerEvents="none">
+      <Animated.View style={[styles.stage, stageStyle]} pointerEvents="none">
+        <Animated.View style={[styles.glow, glowStyle]} />
         <Animated.View style={[styles.box, boxStyle]}>
-          <Animated.View style={[styles.layer, closedStyle]}>
-            <Image source={GIFT_CLOSED} style={styles.gift} resizeMode="contain" />
-          </Animated.View>
-          <Animated.View style={[styles.layer, openStyle]}>
-            <Animated.View style={bodyStyle}>
-              <Image source={GIFT_BODY} style={styles.gift} resizeMode="contain" />
+          <View style={styles.art}>
+            <Animated.View style={[styles.layer, closedStyle]}>
+              <Image source={GIFT_CLOSED} style={styles.gift} resizeMode="contain" />
             </Animated.View>
-            <Animated.View style={[styles.layer, lidStyle]}>
-              <Image source={GIFT_LID} style={styles.gift} resizeMode="contain" />
+            <Animated.View style={[styles.layer, openStyle]}>
+              <Animated.View style={bodyStyle}>
+                <Image source={GIFT_BODY} style={styles.gift} resizeMode="contain" />
+              </Animated.View>
+              <Animated.View style={[styles.layer, lidStyle]}>
+                <Image source={GIFT_LID} style={styles.gift} resizeMode="contain" />
+              </Animated.View>
             </Animated.View>
-          </Animated.View>
+          </View>
           {!tapped && <Text style={styles.hint}>Tap!</Text>}
         </Animated.View>
-      </View>
+      </Animated.View>
     </Pressable>
   );
 }
@@ -204,23 +216,31 @@ const styles = StyleSheet.create({
     elevation: 6,
     paddingBottom: 72,
   },
-  glow: {
-    position: 'absolute',
-    width: 340 * PRESENT_SCALE,
-    height: 340 * PRESENT_SCALE,
-    borderRadius: 170 * PRESENT_SCALE,
-    backgroundColor: '#FFE66D',
-  },
-  hit: {
+  stage: {
+    width: GLOW_SIZE,
+    height: GLOW_SIZE,
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 2,
   },
+  glow: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    width: GLOW_SIZE,
+    height: GLOW_SIZE,
+    borderRadius: GLOW_SIZE / 2,
+    backgroundColor: '#FFE66D',
+  },
   box: {
-    width: 300 * PRESENT_SCALE,
-    height: 340 * PRESENT_SCALE,
+    width: GLOW_SIZE,
+    height: GLOW_SIZE,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  art: {
+    ...StyleSheet.absoluteFillObject,
+    transform: [{ translateY: -ART_OFFSET_Y }],
   },
   layer: {
     ...StyleSheet.absoluteFillObject,
@@ -228,14 +248,18 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   gift: {
-    width: 280 * PRESENT_SCALE,
-    height: 300 * PRESENT_SCALE,
+    width: GIFT_WIDTH,
+    height: GIFT_HEIGHT,
   },
   hint: {
     position: 'absolute',
-    bottom: 8 * PRESENT_SCALE,
+    top: GLOW_SIZE / 2 + ART_HALF_HEIGHT + 2,
+    left: 0,
+    right: 0,
+    textAlign: 'center',
     fontWeight: '900',
     color: '#1B4332',
     fontSize: 22,
+    lineHeight: 26,
   },
 });
